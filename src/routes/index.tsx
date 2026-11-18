@@ -1,18 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
-  Recycle, Home, ClipboardList, Target, Handshake, FileText, Settings, Bell,
-  Factory, Users, User, ChevronDown, MapPin, ArrowLeft, DollarSign, Package, Truck, Leaf,
+  Recycle, Home, ClipboardList, Target, Handshake, FileText, Settings, Bell, Factory, Users, User,
+  MapPin, ArrowLeft, DollarSign, Package, Truck, Leaf, Plus, Trash2, Pencil, LogOut, Check, Route as RouteIcon, Search,
 } from "lucide-react";
 import recife from "@/assets/recife.jpg";
+import logo from "@/assets/reciclo-logo.png.asset.json";
+import {
+  MATERIALS, STAGES, advanceDeal, createDeal, matchDemand, notify, routeKm, routeStops, separateKm, seed, setState, uid, useStore,
+  type Demand, type Lot, type Role, type State,
+} from "@/lib/reciclo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Reciclo — Protótipo navegável" },
-      { name: "description", content: "Protótipo navegável do Reciclo: conectando resíduos a um futuro melhor em Recife." },
-      { property: "og:title", content: "Reciclo — Protótipo navegável" },
-      { property: "og:description", content: "Marketplace de recicláveis entre indústrias, cooperativas e catadores." },
+      { title: "Reciclo — Conectando resíduos a um futuro melhor" },
+      { name: "description", content: "Reciclo: plataforma B2B que conecta cooperativas, catadores e indústrias recicladoras em Recife." },
+      { property: "og:title", content: "Reciclo — Conectando resíduos a um futuro melhor" },
+      { property: "og:description", content: "Matching de materiais recicláveis, rotas otimizadas e rastreabilidade em Recife." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -20,58 +25,69 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Screen = "login" | "inicio" | "demandas" | "matches" | "detalhes" | "rota";
-
-const coops = [
-  { name: "Cooperativa A", kg: 800, q: 85, km: 6, score: 92, tint: "bg-brand" },
-  { name: "Cooperativa B", kg: 700, q: 90, km: 12, score: 90, tint: "bg-tint-blue" },
-  { name: "Cooperativa C", kg: 500, q: 88, km: 18, score: 87, tint: "bg-tint-orange" },
-];
+type Screen = "inicio" | "demandas" | "demanda-form" | "matches" | "lotes" | "lote-form" | "oportunidades" | "negociacoes" | "negociacao" | "relatorios" | "config";
+type Nav = { s: Screen; id?: string };
+type Go = (s: Screen, id?: string) => void;
+const fmt = (n: number) => n.toLocaleString("pt-BR");
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const roleLabel: Record<Role, string> = { industria: "Indústria", cooperativa: "Cooperativa", catador: "Catador" };
+const defaultName: Record<Role, string> = { industria: "Wise Plásticos", cooperativa: "Cooperativa A", catador: "José (catador)" };
 
 function Index() {
-  const [screen, setScreen] = useState<Screen>("login");
-  const [demand, setDemand] = useState({ material: "PET", kg: "2000", q: "80", loc: "Recife - PE" });
-
-  if (screen === "login") return <Login onPick={() => setScreen("inicio")} />;
-
+  const st = useStore();
+  const [nav, setNav] = useState<Nav>({ s: "inicio" });
+  const go: Go = (s, id) => { setNav({ s, id }); if (typeof window !== "undefined") window.scrollTo(0, 0); };
+  if (!st.user) return <Login onEnter={(role, name) => { setState((s) => ({ ...s, user: { role, name } })); go("inicio"); }} />;
+  const isInd = st.user.role === "industria";
+  const p = { st, go, id: nav.id };
   return (
-    <Shell active={screen} go={setScreen}>
-      {screen === "inicio" && <Dashboard go={setScreen} demand={demand} />}
-      {screen === "demandas" && <DemandForm demand={demand} setDemand={setDemand} go={setScreen} />}
-      {screen === "matches" && <Matches demand={demand} go={setScreen} />}
-      {screen === "detalhes" && <Details demand={demand} go={setScreen} />}
-      {screen === "rota" && <Route_ go={setScreen} />}
+    <Shell st={st} active={nav.s} go={go}>
+      {nav.s === "inicio" && (isInd ? <IndDashboard {...p} /> : <SupDashboard {...p} />)}
+      {nav.s === "demandas" && <Demands {...p} />}
+      {nav.s === "demanda-form" && <DemandForm {...p} />}
+      {nav.s === "matches" && <Matches {...p} />}
+      {nav.s === "lotes" && <Lots {...p} />}
+      {nav.s === "lote-form" && <LotForm {...p} />}
+      {nav.s === "oportunidades" && <Opportunities {...p} />}
+      {nav.s === "negociacoes" && <Deals {...p} />}
+      {nav.s === "negociacao" && <DealDetail {...p} />}
+      {nav.s === "relatorios" && <Reports {...p} />}
+      {nav.s === "config" && <Config {...p} />}
     </Shell>
   );
 }
+type P = { st: State; go: Go; id?: string };
 
-function Login({ onPick }: { onPick: () => void }) {
-  const roles = [
-    { icon: Factory, t: "Indústria", d: "Compre materiais recicláveis" },
-    { icon: Users, t: "Cooperativa", d: "Comercialize seus materiais" },
-    { icon: User, t: "Catador", d: "Cadastre seus materiais" },
+function Login({ onEnter }: { onEnter: (r: Role, name: string) => void }) {
+  const [role, setRole] = useState<Role | null>(null);
+  const [name, setName] = useState("");
+  const roles: { r: Role; icon: typeof Factory; d: string }[] = [
+    { r: "industria", icon: Factory, d: "Compre materiais recicláveis" },
+    { r: "cooperativa", icon: Users, d: "Comercialize seus materiais" },
+    { r: "catador", icon: User, d: "Cadastre seus materiais" },
   ];
   return (
-    <div className="min-h-screen grid md:grid-cols-[1fr_1fr] bg-card">
+    <div className="min-h-screen grid md:grid-cols-2 bg-card">
       <div className="flex flex-col items-center justify-center px-8 py-12">
-        <Recycle className="h-24 w-24 text-brand" strokeWidth={2.2} />
-        <h1 className="mt-4 text-5xl font-extrabold tracking-tight text-primary">RECICLO</h1>
-        <p className="mt-3 text-center text-lg text-primary/80">Conectando resíduos<br />a um futuro melhor</p>
-        <div className="mt-10 w-full max-w-md space-y-3">
-          {roles.map((r) => (
-            <button key={r.t} onClick={onPick}
-              className="group flex w-full items-center gap-4 rounded-xl border border-border bg-card p-4 text-left transition hover:border-brand hover:bg-accent">
-              <span className="grid h-14 w-14 place-items-center rounded-full bg-muted text-primary group-hover:bg-card">
-                <r.icon className="h-7 w-7" />
-              </span>
-              <span>
-                <span className="block font-semibold">{r.t}</span>
-                <span className="text-sm text-muted-foreground">{r.d}</span>
-              </span>
+        <img src={logo.url} alt="Logo Reciclo" className="h-44 w-auto object-contain" />
+        <p className="mt-1 text-center text-lg text-primary/80">Conectando resíduos<br />a um futuro melhor</p>
+        <div className="mt-8 w-full max-w-md space-y-3">
+          {roles.map((x) => (
+            <button key={x.r} onClick={() => { setRole(x.r); setName(defaultName[x.r]); }}
+              className={`group flex w-full items-center gap-4 rounded-xl border p-4 text-left transition hover:border-brand hover:bg-accent ${role === x.r ? "border-brand bg-accent" : "border-border bg-card"}`}>
+              <span className="grid h-14 w-14 place-items-center rounded-full bg-muted text-primary"><x.icon className="h-7 w-7" /></span>
+              <span className="flex-1"><span className="block font-semibold">{roleLabel[x.r]}</span><span className="text-sm text-muted-foreground">{x.d}</span></span>
+              {role === x.r && <Check className="h-5 w-5 text-brand" />}
             </button>
           ))}
+          {role && (
+            <form className="space-y-3 pt-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onEnter(role, name.trim()); }}>
+              <label className="block text-sm font-medium">Nome da {role === "catador" ? "pessoa" : "organização"}</label>
+              <input autoFocus className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
+              <button className="w-full rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground hover:bg-primary/90">Entrar como {roleLabel[role]}</button>
+            </form>
+          )}
         </div>
-        <p className="mt-8 text-sm text-muted-foreground">Já tem uma conta? <button onClick={onPick} className="font-semibold text-brand">Faça login</button></p>
       </div>
       <div className="relative hidden md:block">
         <img src={recife} alt="Vista aérea de Recife" width={768} height={1152} className="absolute inset-0 h-full w-full object-cover" />
@@ -84,40 +100,63 @@ function Login({ onPick }: { onPick: () => void }) {
   );
 }
 
-function Shell({ active, go, children }: { active: Screen; go: (s: Screen) => void; children: ReactNode }) {
-  const nav: { k: Screen; t: string; i: typeof Home }[] = [
+function Shell({ st, active, go, children }: { st: State; active: Screen; go: Go; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const u = st.user!;
+  const isInd = u.role === "industria";
+  const nav: { k: Screen; t: string; i: typeof Home; also?: Screen[] }[] = [
     { k: "inicio", t: "Início", i: Home },
-    { k: "demandas", t: "Demandas", i: ClipboardList },
-    { k: "matches", t: "Matches", i: Target },
-    { k: "rota", t: "Negociações", i: Handshake },
+    ...(isInd
+      ? [{ k: "demandas" as Screen, t: "Demandas", i: ClipboardList, also: ["demanda-form" as Screen] }, { k: "matches" as Screen, t: "Matches", i: Target }]
+      : [{ k: "lotes" as Screen, t: "Meus lotes", i: Package, also: ["lote-form" as Screen] }, { k: "oportunidades" as Screen, t: "Oportunidades", i: Search }]),
+    { k: "negociacoes", t: "Negociações", i: Handshake, also: ["negociacao"] },
+    { k: "relatorios", t: "Relatórios", i: FileText },
+    { k: "config", t: "Configurações", i: Settings },
   ];
-  const isActive = (k: Screen) => active === k || (k === "matches" && active === "detalhes");
+  const unread = st.notices.filter((n) => !n.read).length;
+  const logout = () => setState((s) => ({ ...s, user: null }));
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="flex w-64 shrink-0 flex-col bg-sidebar p-5 text-sidebar-foreground">
-        <button onClick={() => go("login")} className="flex items-center gap-2 text-xl font-bold text-primary-foreground">
-          <Recycle className="h-7 w-7" /> RECICLO
-        </button>
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar p-5 text-sidebar-foreground transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
+        <button onClick={() => go("inicio")} className="flex items-center gap-2 text-xl font-bold text-primary-foreground"><Recycle className="h-7 w-7 text-brand" /> RECICLO</button>
         <nav className="mt-8 space-y-1">
-          {nav.map((n) => (
-            <button key={n.k} onClick={() => go(n.k)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${isActive(n.k) ? "bg-sidebar-accent text-primary-foreground" : "hover:bg-sidebar-accent/60"}`}>
-              <n.i className="h-5 w-5" /> {n.t}
-            </button>
-          ))}
-          {[{ t: "Relatórios", i: FileText }, { t: "Configurações", i: Settings }].map((n) => (
-            <div key={n.t} className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium opacity-60"><n.i className="h-5 w-5" /> {n.t}</div>
-          ))}
+          {nav.map((n) => {
+            const on = active === n.k || n.also?.includes(active);
+            return (
+              <button key={n.k} onClick={() => { go(n.k); setMenu(false); }}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${on ? "bg-sidebar-accent text-primary-foreground" : "hover:bg-sidebar-accent/60"}`}>
+                <n.i className="h-5 w-5" /> {n.t}
+              </button>
+            );
+          })}
         </nav>
         <div className="mt-auto flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-card font-bold text-primary">W</span>
-          <div><p className="text-sm font-semibold text-primary-foreground">Wise Plásticos</p><p className="text-xs">Indústria</p></div>
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-card font-bold text-primary">{u.name[0]}</span>
+          <div className="flex-1 min-w-0"><p className="truncate text-sm font-semibold text-primary-foreground">{u.name}</p><p className="text-xs">{roleLabel[u.role]}</p></div>
+          <button onClick={logout} aria-label="Sair" className="rounded p-1.5 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" /></button>
         </div>
       </aside>
-      <main className="relative flex-1 px-10 py-8">
-        <div className="absolute right-10 top-8 flex items-center gap-4">
-          <span className="relative"><Bell className="h-5 w-5" /><span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-destructive" /></span>
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">W</span>
+      {menu && <div className="fixed inset-0 z-30 bg-foreground/40 md:hidden" onClick={() => setMenu(false)} />}
+      <main className="relative min-w-0 flex-1 px-5 py-6 md:px-10 md:py-8">
+        <div className="mb-6 flex items-center justify-between">
+          <button className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold md:hidden" onClick={() => setMenu(true)}>Menu</button>
+          <div className="ml-auto flex items-center gap-4">
+            <div className="relative">
+              <button aria-label="Notificações" onClick={() => { setOpen(!open); if (!open) setState((s) => ({ ...s, notices: s.notices.map((n) => ({ ...n, read: true })) })); }} className="relative rounded-full p-2 hover:bg-muted">
+                <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread}</span>}
+              </button>
+              {open && (
+                <div className="absolute right-0 z-20 mt-2 w-80 rounded-xl border border-border bg-card p-2 shadow-lg">
+                  <p className="px-3 py-2 text-sm font-semibold">Notificações</p>
+                  {st.notices.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">Nada por aqui.</p>}
+                  <div className="max-h-80 overflow-auto">{st.notices.map((n) => <p key={n.id} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">{n.text}</p>)}</div>
+                  {st.notices.length > 0 && <button onClick={() => setState((s) => ({ ...s, notices: [] }))} className="w-full px-3 py-2 text-left text-sm font-semibold text-primary">Limpar</button>}
+                </div>
+              )}
+            </div>
+            <button onClick={() => go("config")} className="grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{u.name[0]}</button>
+          </div>
         </div>
         <div className="mx-auto max-w-4xl">{children}</div>
       </main>
@@ -125,163 +164,405 @@ function Shell({ active, go, children }: { active: Screen; go: (s: Screen) => vo
   );
 }
 
-const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-  <div className={`rounded-xl border border-border bg-card p-5 ${className}`}>{children}</div>
-);
-const Badge = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-sm font-medium text-accent-foreground">
-    <span className="h-2 w-2 rounded-full bg-brand" />{children}
+const inputCls = "w-full rounded-lg border border-input bg-muted px-4 py-3 outline-none focus:border-brand";
+const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => <div className={`rounded-xl border border-border bg-card p-5 ${className}`}>{children}</div>;
+const Badge = ({ children, tone = "ok" }: { children: ReactNode; tone?: "ok" | "warn" | "muted" }) => (
+  <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${tone === "muted" ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}>
+    <span className={`h-2 w-2 rounded-full ${tone === "warn" ? "bg-tint-orange" : tone === "muted" ? "bg-muted-foreground" : "bg-brand"}`} />{children}
   </span>
 );
-const PrimaryBtn = (p: { children: ReactNode; onClick: () => void }) => (
-  <button onClick={p.onClick} className="w-full rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground transition hover:bg-primary/90">{p.children}</button>
+const Btn = ({ children, onClick, variant = "primary", disabled, className = "" }: { children: ReactNode; onClick?: () => void; variant?: "primary" | "ghost"; disabled?: boolean; className?: string }) => (
+  <button disabled={disabled} onClick={onClick} className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 font-semibold transition disabled:opacity-50 ${variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border bg-card text-primary hover:bg-muted"} ${className}`}>{children}</button>
 );
-const Title = ({ t, s }: { t: ReactNode; s: string }) => (
-  <div className="mb-6"><h1 className="text-2xl font-bold">{t}</h1><p className="mt-1 text-muted-foreground">{s}</p></div>
+const Title = ({ t, s, action }: { t: ReactNode; s: string; action?: ReactNode }) => (
+  <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-bold">{t}</h1><p className="mt-1 text-muted-foreground">{s}</p></div>{action}</div>
 );
-const fmt = (n: string | number) => Number(n).toLocaleString("pt-BR");
+const Back = ({ onClick }: { onClick: () => void }) => <button onClick={onClick} className="mb-2 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Voltar</button>;
+const Empty = ({ t, action }: { t: string; action?: ReactNode }) => <Card className="py-10 text-center text-muted-foreground"><p>{t}</p>{action && <div className="mt-4">{action}</div>}</Card>;
+const Stat = ({ t, v, i: I, onClick }: { t: string; v: string; i: typeof Home; onClick: () => void }) => (
+  <button onClick={onClick} className="flex items-start justify-between rounded-xl border border-border bg-card p-5 text-left transition hover:border-brand">
+    <div><p className="text-sm text-muted-foreground">{t}</p><p className="mt-2 text-3xl font-bold">{v}</p></div>
+    <span className="grid h-12 w-12 place-items-center rounded-lg bg-accent text-brand"><I className="h-6 w-6" /></span>
+  </button>
+);
+const Field = ({ t, children }: { t: string; children: ReactNode }) => <label className="block"><span className="mb-2 mt-5 block font-medium">{t} <span className="text-destructive">*</span></span>{children}</label>;
+const statusDemand = (d: Demand) => d.status === "ativa" ? <Badge>Ativa</Badge> : d.status === "negociando" ? <Badge tone="warn">Em negociação</Badge> : <Badge tone="muted">Concluída</Badge>;
+const statusLot = (l: Lot) => l.status === "disponivel" ? <Badge>Disponível</Badge> : l.status === "reservado" ? <Badge tone="warn">Reservado</Badge> : <Badge tone="muted">Vendido</Badge>;
+const MatIcon = () => <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Recycle className="h-5 w-5" /></span>;
 
-function Dashboard({ go, demand }: { go: (s: Screen) => void; demand: typeof initialDemand }) {
-  const stats = [
-    { t: "Demandas ativas", v: "2", i: ClipboardList, to: "demandas" as Screen },
-    { t: "Matches encontrados", v: "3", i: Target, to: "matches" as Screen },
-    { t: "Material em negociação", v: "1.200 kg", i: Package, to: "detalhes" as Screen },
-    { t: "Economia estimada", v: "R$ 3.480", i: DollarSign, to: "detalhes" as Screen },
+/* ---------- Indústria ---------- */
+function IndDashboard({ st, go }: P) {
+  const me = st.user!.name;
+  const mine = st.demands.filter((d) => d.owner === me);
+  const deals = st.deals.filter((d) => d.industry === me);
+  const active = mine.filter((d) => d.status === "ativa");
+  const matchCount = active.reduce((a, d) => a + matchDemand(d, st.lots).picked.length, 0);
+  const inNeg = deals.filter((d) => d.stage < STAGES.length - 1).reduce((a, d) => a + d.lots.reduce((x, l) => x + l.kg, 0), 0);
+  const saved = deals.reduce((a, d) => a + (separateKm(d.lots) - routeKm(d.lots)) * 4.5, 0);
+  return (
+    <>
+      <Title t={<><span className="text-primary">Olá,</span> {me}</>} s="Aqui está um resumo da sua operação." action={<Btn onClick={() => go("demanda-form")}><Plus className="h-4 w-4" />Nova demanda</Btn>} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Stat t="Demandas ativas" v={String(active.length)} i={ClipboardList} onClick={() => go("demandas")} />
+        <Stat t="Lotes compatíveis" v={String(matchCount)} i={Target} onClick={() => go("matches")} />
+        <Stat t="Material em negociação" v={`${fmt(inNeg)} kg`} i={Package} onClick={() => go("negociacoes")} />
+        <Stat t="Economia de frete estimada" v={brl(saved)} i={DollarSign} onClick={() => go("relatorios")} />
+      </div>
+      <div className="mt-8 mb-3 flex justify-between"><h2 className="text-lg font-semibold">Demandas recentes</h2><button onClick={() => go("demandas")} className="text-sm font-semibold text-primary">Ver todas</button></div>
+      {mine.length === 0 ? <Empty t="Nenhuma demanda ainda." /> : (
+        <div className="space-y-3">{mine.slice(0, 3).map((d) => (
+          <button key={d.id} onClick={() => go("matches", d.id)} className="w-full text-left">
+            <Card className="flex items-center gap-4 transition hover:border-brand"><MatIcon />
+              <div className="flex-1"><p className="font-semibold">{d.material}</p><p className="text-sm text-muted-foreground">{fmt(d.kg)} kg • Qualidade mín. {d.minQuality}%</p></div>
+              <div className="text-right">{statusDemand(d)}<p className="mt-1 text-sm text-muted-foreground">{d.createdAt}</p></div>
+            </Card>
+          </button>))}</div>
+      )}
+      <h2 className="mt-8 mb-3 text-lg font-semibold">Materiais disponíveis no mercado</h2>
+      <Card className="divide-y divide-border p-0">
+        {st.lots.filter((l) => l.status === "disponivel").slice(0, 6).map((l) => (
+          <div key={l.id} className="grid grid-cols-3 items-center gap-2 px-5 py-4 sm:grid-cols-4">
+            <span className="font-semibold">{l.material}</span><span className="text-muted-foreground">{fmt(l.kg)} kg</span>
+            <span className="text-muted-foreground">{l.quality}%</span><span className="hidden text-sm text-muted-foreground sm:block">{l.owner}</span>
+          </div>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+function Demands({ st, go }: P) {
+  const mine = st.demands.filter((d) => d.owner === st.user!.name);
+  return (
+    <>
+      <Title t="Minhas demandas" s="Materiais que você deseja comprar." action={<Btn onClick={() => go("demanda-form")}><Plus className="h-4 w-4" />Nova demanda</Btn>} />
+      {mine.length === 0 ? <Empty t="Você ainda não cadastrou demandas." /> : (
+        <div className="space-y-3">{mine.map((d) => {
+          const m = matchDemand(d, st.lots);
+          return (
+            <Card key={d.id} className="flex flex-wrap items-center gap-4"><MatIcon />
+              <div className="flex-1"><p className="font-semibold">{d.material} · {fmt(d.kg)} kg</p><p className="text-sm text-muted-foreground">Qualidade mín. {d.minQuality}% • {d.location} • {d.createdAt}</p>
+                {d.status === "ativa" && <p className="mt-1 text-sm text-primary">{m.picked.length} lote(s) compatível(is) · {m.coverage}% coberto</p>}</div>
+              {statusDemand(d)}
+              <div className="flex gap-2">
+                {d.status === "ativa" && <Btn onClick={() => go("matches", d.id)}>Ver matches</Btn>}
+                {d.status !== "ativa" && <Btn variant="ghost" onClick={() => go("negociacoes")}>Negociação</Btn>}
+                {d.status === "ativa" && <button aria-label="Excluir" onClick={() => confirm("Excluir esta demanda?") && setState((s) => ({ ...s, demands: s.demands.filter((x) => x.id !== d.id) }))} className="rounded-lg border border-border p-3 hover:bg-muted"><Trash2 className="h-4 w-4" /></button>}
+              </div>
+            </Card>);
+        })}</div>
+      )}
+    </>
+  );
+}
+
+function DemandForm({ st, go }: P) {
+  const [d, setD] = useState({ material: "PET", kg: "2000", q: "80", loc: "Recife - PE" });
+  const [err, setErr] = useState("");
+  const save = () => {
+    const kg = Number(d.kg), q = Number(d.q);
+    if (!(kg > 0)) return setErr("Informe uma quantidade maior que zero.");
+    if (!(q >= 0 && q <= 100)) return setErr("A qualidade deve estar entre 0 e 100%.");
+    if (!d.loc.trim()) return setErr("Informe a localização.");
+    const nd: Demand = { id: uid(), owner: st.user!.name, material: d.material, kg, minQuality: q, location: d.loc, createdAt: new Date().toLocaleDateString("pt-BR"), status: "ativa" };
+    setState((s) => notify({ ...s, demands: [nd, ...s.demands] }, `Demanda de ${fmt(kg)} kg de ${d.material} cadastrada.`));
+    go("matches", nd.id);
+  };
+  return (
+    <div className="max-w-xl">
+      <Back onClick={() => go("demandas")} />
+      <Title t="Cadastrar demanda" s="Informe os materiais que você deseja comprar." />
+      <Field t="Material"><select value={d.material} onChange={(e) => setD({ ...d, material: e.target.value })} className={inputCls}>{MATERIALS.map((m) => <option key={m}>{m}</option>)}</select></Field>
+      <Field t="Quantidade (kg)"><input className={inputCls} type="number" min={1} value={d.kg} onChange={(e) => setD({ ...d, kg: e.target.value })} /></Field>
+      <Field t="Qualidade mínima (%)"><input className={inputCls} type="number" min={0} max={100} value={d.q} onChange={(e) => setD({ ...d, q: e.target.value })} /></Field>
+      <Field t="Localização"><div className="relative"><input className={inputCls} value={d.loc} onChange={(e) => setD({ ...d, loc: e.target.value })} /><MapPin className="absolute right-4 top-3.5 h-5 w-5" /></div></Field>
+      {err && <p className="mt-4 text-sm text-destructive">{err}</p>}
+      <Btn className="mt-8 w-full" onClick={save}>Cadastrar demanda</Btn>
+      <button onClick={() => go("demandas")} className="mt-4 w-full font-semibold text-primary">Cancelar</button>
+    </div>
+  );
+}
+
+function Matches({ st, go, id }: P) {
+  const mine = st.demands.filter((d) => d.owner === st.user!.name && d.status === "ativa");
+  const [sel, setSel] = useState(id ?? mine[0]?.id);
+  const demand = mine.find((d) => d.id === sel) ?? mine[0];
+  if (!demand) return (<><Title t="Matches" s="Cruzamos sua demanda com os lotes disponíveis." /><Empty t="Nenhuma demanda ativa para buscar matches." action={<Btn onClick={() => go("demanda-form")}>Cadastrar demanda</Btn>} /></>);
+  const m = matchDemand(demand, st.lots);
+  const stops = routeStops(m.picked.map((p) => ({ owner: p.lot.owner, km: p.lot.km, kg: p.kg })));
+  const start = () => { setState((s) => createDeal(s, demand)); go("negociacoes"); };
+  return (
+    <>
+      <Title t="Matches encontrados" s="Tipo + quantidade + qualidade + localização: as melhores fontes para você." />
+      {mine.length > 1 && <select value={demand.id} onChange={(e) => setSel(e.target.value)} className={`${inputCls} mb-4`}>{mine.map((d) => <option key={d.id} value={d.id}>{d.material} · {fmt(d.kg)} kg · mín. {d.minQuality}%</option>)}</select>}
+      <Card className="flex items-center gap-4"><MatIcon />
+        <div className="flex-1"><p className="font-semibold">Demanda: {demand.material}</p><p className="text-sm text-muted-foreground">{fmt(demand.kg)} kg • Qualidade mín. {demand.minQuality}%</p></div>{statusDemand(demand)}
+      </Card>
+      {m.picked.length === 0 ? <div className="mt-4"><Empty t="Ainda não há lotes compatíveis. Avisaremos quando cooperativas cadastrarem esse material." /></div> : (
+        <>
+          <div className="mt-4 grid gap-4 md:grid-cols-[1fr_220px]">
+            <Card><h2 className="text-lg font-semibold">Fornecedores selecionados</h2>
+              <div className="divide-y divide-border">{m.picked.map((p) => (
+                <div key={p.lot.id} className="flex items-center gap-4 py-4">
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-primary-foreground"><Recycle className="h-5 w-5" /></span>
+                  <div className="flex-1"><p className="font-semibold">{p.lot.owner}</p><p className="text-sm text-muted-foreground">{fmt(p.kg)} kg{p.kg < p.lot.kg ? ` de ${fmt(p.lot.kg)}` : ""} • {p.lot.quality}% • {p.lot.km} km • {brl(p.lot.price)}/kg</p></div>
+                  <Badge>{p.score}%</Badge>
+                </div>))}</div>
+            </Card>
+            <Card className="flex flex-col items-center justify-center text-center">
+              <div className="grid h-32 w-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--primary) ${m.compat}%, var(--border) 0)` }}>
+                <div className="grid h-[108px] w-[108px] place-items-center rounded-full bg-card text-3xl font-bold">{m.compat}%</div>
+              </div>
+              <p className="mt-3 text-primary">Compatibilidade total</p>
+            </Card>
+          </div>
+          <Card className="mt-4">
+            <div className="mb-5 grid gap-4 sm:grid-cols-4">
+              <div><p className="text-sm text-muted-foreground">Total encontrado</p><p className="text-lg font-semibold">{fmt(m.total)} kg ({m.coverage}%)</p></div>
+              <div><p className="text-sm text-muted-foreground">Valor estimado</p><p className="text-lg font-semibold">{brl(m.value)}</p></div>
+              <div><p className="text-sm text-muted-foreground">Rota consolidada</p><p className="text-lg font-semibold">{routeKm(stops)} km</p></div>
+              <div><p className="text-sm text-muted-foreground">Sem consolidar</p><p className="text-lg font-semibold">{separateKm(stops)} km</p></div>
+            </div>
+            <Btn className="w-full" onClick={start}><Handshake className="h-4 w-4" />Iniciar negociação e agendar coleta</Btn>
+          </Card>
+        </>
+      )}
+    </>
+  );
+}
+
+/* ---------- Cooperativa / Catador ---------- */
+function SupDashboard({ st, go }: P) {
+  const me = st.user!.name;
+  const lots = st.lots.filter((l) => l.owner === me);
+  const deals = st.deals.filter((d) => d.lots.some((l) => l.owner === me));
+  const earned = deals.reduce((a, d) => a + d.lots.filter((l) => l.owner === me).reduce((x, l) => x + l.kg * l.price, 0), 0);
+  const opps = st.demands.filter((d) => d.status === "ativa" && lots.some((l) => l.status === "disponivel" && l.material === d.material && l.quality >= d.minQuality));
+  return (
+    <>
+      <Title t={<><span className="text-primary">Olá,</span> {me}</>} s="Acompanhe seus lotes e negociações." action={<Btn onClick={() => go("lote-form")}><Plus className="h-4 w-4" />Cadastrar material</Btn>} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Stat t="Lotes disponíveis" v={String(lots.filter((l) => l.status === "disponivel").length)} i={Package} onClick={() => go("lotes")} />
+        <Stat t="Oportunidades compatíveis" v={String(opps.length)} i={Search} onClick={() => go("oportunidades")} />
+        <Stat t="Negociações" v={String(deals.length)} i={Handshake} onClick={() => go("negociacoes")} />
+        <Stat t="Receita negociada" v={brl(earned)} i={DollarSign} onClick={() => go("relatorios")} />
+      </div>
+      <div className="mt-8 mb-3 flex justify-between"><h2 className="text-lg font-semibold">Indústrias procurando seu material</h2><button onClick={() => go("oportunidades")} className="text-sm font-semibold text-primary">Ver todas</button></div>
+      {opps.length === 0 ? <Empty t="Nenhuma demanda compatível com seus lotes agora." /> : <div className="space-y-3">{opps.slice(0, 3).map((d) => <OppCard key={d.id} d={d} />)}</div>}
+    </>
+  );
+}
+const OppCard = ({ d }: { d: Demand }) => (
+  <Card className="flex items-center gap-4"><span className="grid h-11 w-11 place-items-center rounded-full bg-muted text-brand"><Factory className="h-5 w-5" /></span>
+    <div className="flex-1"><p className="font-semibold">{d.owner} precisa de {d.material}</p><p className="text-sm text-muted-foreground">{fmt(d.kg)} kg • Qualidade mín. {d.minQuality}% • {d.location}</p></div>{statusDemand(d)}
+  </Card>
+);
+
+function Lots({ st, go }: P) {
+  const lots = st.lots.filter((l) => l.owner === st.user!.name);
+  return (
+    <>
+      <Title t="Meus lotes" s="Materiais que você tem disponíveis para venda." action={<Btn onClick={() => go("lote-form")}><Plus className="h-4 w-4" />Cadastrar material</Btn>} />
+      {lots.length === 0 ? <Empty t="Nenhum lote cadastrado." /> : (
+        <div className="space-y-3">{lots.map((l) => (
+          <Card key={l.id} className="flex flex-wrap items-center gap-4"><MatIcon />
+            <div className="flex-1"><p className="font-semibold">{l.material} · {fmt(l.kg)} kg</p>
+              <p className="text-sm text-muted-foreground">Qualidade {l.quality}% • {l.location} ({l.km} km) • {brl(l.price)}/kg • Disponível {l.date} • {l.transport ? "Precisa de transporte" : "Entrega própria"}</p></div>
+            {statusLot(l)}
+            {l.status === "disponivel" && <div className="flex gap-2">
+              <button aria-label="Editar" onClick={() => go("lote-form", l.id)} className="rounded-lg border border-border p-3 hover:bg-muted"><Pencil className="h-4 w-4" /></button>
+              <button aria-label="Excluir" onClick={() => confirm("Excluir este lote?") && setState((s) => ({ ...s, lots: s.lots.filter((x) => x.id !== l.id) }))} className="rounded-lg border border-border p-3 hover:bg-muted"><Trash2 className="h-4 w-4" /></button>
+            </div>}
+          </Card>))}</div>
+      )}
+    </>
+  );
+}
+
+function LotForm({ st, go, id }: P) {
+  const ex = st.lots.find((l) => l.id === id);
+  const [d, setD] = useState({ material: ex?.material ?? "PET", kg: String(ex?.kg ?? 500), quality: String(ex?.quality ?? 85), location: ex?.location ?? "Campo Grande", km: String(ex?.km ?? 8), date: ex?.date ?? new Date().toLocaleDateString("pt-BR"), price: String(ex?.price ?? 2), transport: ex?.transport ?? true });
+  const [err, setErr] = useState("");
+  const save = () => {
+    const kg = Number(d.kg), quality = Number(d.quality), km = Number(d.km), price = Number(d.price);
+    if (!(kg > 0)) return setErr("Informe uma quantidade maior que zero.");
+    if (!(quality >= 0 && quality <= 100)) return setErr("A qualidade deve estar entre 0 e 100%.");
+    if (!(km >= 0) || !(price >= 0) || !d.location.trim()) return setErr("Preencha localização, distância e valor.");
+    const lot: Lot = { id: ex?.id ?? uid(), owner: st.user!.name, material: d.material, kg, quality, km, location: d.location, date: d.date, price, transport: d.transport, status: "disponivel" };
+    setState((s) => notify({ ...s, lots: ex ? s.lots.map((l) => (l.id === ex.id ? lot : l)) : [lot, ...s.lots] }, ex ? `Lote de ${d.material} atualizado.` : `Lote de ${fmt(kg)} kg de ${d.material} cadastrado.`));
+    go("lotes");
+  };
+  return (
+    <div className="max-w-xl">
+      <Back onClick={() => go("lotes")} />
+      <Title t={ex ? "Editar lote" : "Cadastrar material"} s="Informe o que você tem disponível. A Reciclo cruza com a demanda das indústrias." />
+      <Field t="Tipo de material"><select value={d.material} onChange={(e) => setD({ ...d, material: e.target.value })} className={inputCls}>{MATERIALS.map((m) => <option key={m}>{m}</option>)}</select></Field>
+      <div className="grid gap-x-4 sm:grid-cols-2">
+        <Field t="Quantidade (kg)"><input className={inputCls} type="number" value={d.kg} onChange={(e) => setD({ ...d, kg: e.target.value })} /></Field>
+        <Field t="Qualidade / pureza (%)"><input className={inputCls} type="number" value={d.quality} onChange={(e) => setD({ ...d, quality: e.target.value })} /></Field>
+        <Field t="Bairro / localização"><input className={inputCls} value={d.location} onChange={(e) => setD({ ...d, location: e.target.value })} /></Field>
+        <Field t="Distância até a indústria (km)"><input className={inputCls} type="number" value={d.km} onChange={(e) => setD({ ...d, km: e.target.value })} /></Field>
+        <Field t="Data de disponibilidade"><input className={inputCls} value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
+        <Field t="Valor desejado (R$/kg)"><input className={inputCls} type="number" step="0.1" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} /></Field>
+      </div>
+      <label className="mt-6 flex items-center gap-3 font-medium"><input type="checkbox" className="h-5 w-5 accent-[var(--primary)]" checked={d.transport} onChange={(e) => setD({ ...d, transport: e.target.checked })} />Preciso de transporte</label>
+      {err && <p className="mt-4 text-sm text-destructive">{err}</p>}
+      <Btn className="mt-8 w-full" onClick={save}>{ex ? "Salvar alterações" : "Cadastrar lote"}</Btn>
+      <button onClick={() => go("lotes")} className="mt-4 w-full font-semibold text-primary">Cancelar</button>
+    </div>
+  );
+}
+
+function Opportunities({ st }: P) {
+  const me = st.user!.name;
+  const myLots = st.lots.filter((l) => l.owner === me && l.status === "disponivel");
+  const open = st.demands.filter((d) => d.status === "ativa");
+  return (
+    <>
+      <Title t="Oportunidades" s="Demandas abertas das indústrias. Quando a indústria inicia a negociação, seus lotes compatíveis são reservados." />
+      {open.length === 0 ? <Empty t="Nenhuma demanda aberta no momento." /> : <div className="space-y-3">{open.map((d) => {
+        const fit = myLots.filter((l) => l.material === d.material && l.quality >= d.minQuality);
+        const inMatch = matchDemand(d, st.lots).picked.some((p) => p.lot.owner === me);
+        return (
+          <Card key={d.id}>
+            <div className="flex items-center gap-4"><span className="grid h-11 w-11 place-items-center rounded-full bg-muted text-brand"><Factory className="h-5 w-5" /></span>
+              <div className="flex-1"><p className="font-semibold">{d.owner} · {d.material}</p><p className="text-sm text-muted-foreground">{fmt(d.kg)} kg • Qualidade mín. {d.minQuality}% • {d.location}</p></div>
+              {fit.length ? (inMatch ? <Badge>Você está no match</Badge> : <Badge tone="warn">Compatível, fora do top</Badge>) : <Badge tone="muted">Sem lote compatível</Badge>}
+            </div>
+            {fit.length > 0 && <p className="mt-3 text-sm text-muted-foreground">Seus lotes compatíveis: {fit.map((l) => `${fmt(l.kg)} kg (${l.quality}%)`).join(", ")}</p>}
+          </Card>);
+      })}</div>}
+    </>
+  );
+}
+
+/* ---------- Comum ---------- */
+const myDeals = (st: State) => st.user!.role === "industria" ? st.deals.filter((d) => d.industry === st.user!.name) : st.deals.filter((d) => d.lots.some((l) => l.owner === st.user!.name));
+
+function Deals({ st, go }: P) {
+  const deals = myDeals(st);
+  return (
+    <>
+      <Title t="Negociações" s="Acompanhe coleta, rota e rastreabilidade de cada lote." />
+      {deals.length === 0 ? <Empty t="Nenhuma negociação ainda." action={st.user!.role === "industria" ? <Btn onClick={() => go("matches")}>Ver matches</Btn> : undefined} /> : (
+        <div className="space-y-3">{deals.map((d) => {
+          const kg = d.lots.reduce((a, l) => a + l.kg, 0);
+          return (
+            <button key={d.id} onClick={() => go("negociacao", d.id)} className="w-full text-left">
+              <Card className="transition hover:border-brand">
+                <div className="flex items-center gap-4"><MatIcon />
+                  <div className="flex-1"><p className="font-semibold">{d.material} · {fmt(kg)} kg → {d.industry}</p><p className="text-sm text-muted-foreground">{d.lots.map((l) => l.owner).join(" + ")} • {d.createdAt}</p></div>
+                  {d.stage === STAGES.length - 1 ? <Badge tone="muted">Concluída</Badge> : <Badge tone="warn">{STAGES[d.stage]}</Badge>}
+                </div>
+                <div className="mt-4 flex gap-1">{STAGES.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= d.stage ? "bg-brand" : "bg-border"}`} />)}</div>
+              </Card>
+            </button>);
+        })}</div>
+      )}
+    </>
+  );
+}
+
+function DealDetail({ st, go, id }: P) {
+  const d = st.deals.find((x) => x.id === id);
+  if (!d) return <Empty t="Negociação não encontrada." action={<Btn onClick={() => go("negociacoes")}>Voltar</Btn>} />;
+  const stops = routeStops(d.lots);
+  const kg = d.lots.reduce((a, l) => a + l.kg, 0);
+  const value = d.lots.reduce((a, l) => a + l.kg * l.price, 0);
+  const done = d.stage === STAGES.length - 1;
+  return (
+    <>
+      <Back onClick={() => go("negociacoes")} />
+      <Title t={`${d.material} · ${fmt(kg)} kg`} s={`Coleta consolidada para ${d.industry} · iniciada em ${d.createdAt}`} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card><p className="text-sm text-muted-foreground">Valor total</p><p className="text-xl font-semibold">{brl(value)}</p></Card>
+        <Card><p className="text-sm text-muted-foreground">Rota otimizada</p><p className="text-xl font-semibold">{routeKm(stops)} km</p></Card>
+        <Card><p className="text-sm text-muted-foreground">Km evitados</p><p className="text-xl font-semibold text-primary">{separateKm(stops) - routeKm(stops)} km</p></Card>
+      </div>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <Card>
+          <h2 className="mb-5 flex items-center gap-2 text-lg font-semibold"><RouteIcon className="h-5 w-5 text-brand" />Rota logística</h2>
+          <ol className="relative ml-4 border-l-2 border-dashed border-brand">
+            {[...stops.map((s) => ({ t: `${s.owner} — ${s.km} km`, sub: `Coletar ${fmt(s.kg)} kg`, end: false })), { t: `${d.industry} — entrega`, sub: `Descarregar ${fmt(kg)} kg`, end: true }].map((s, i) => (
+              <li key={i} className="mb-7 ml-6 last:mb-0">
+                <span className="absolute -left-[17px] grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground">{s.end ? <Factory className="h-4 w-4" /> : <Truck className="h-4 w-4" />}</span>
+                <p className="pt-1 font-semibold">{s.t}</p><p className="text-sm text-muted-foreground">Parada {i + 1} · {s.sub}</p>
+              </li>))}
+          </ol>
+        </Card>
+        <Card>
+          <h2 className="mb-5 text-lg font-semibold">Rastreabilidade</h2>
+          <ol className="space-y-4">{STAGES.map((s, i) => (
+            <li key={s} className="flex items-center gap-3">
+              <span className={`grid h-8 w-8 place-items-center rounded-full text-sm font-bold ${i <= d.stage ? "bg-brand text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{i <= d.stage ? <Check className="h-4 w-4" /> : i + 1}</span>
+              <span className={i <= d.stage ? "font-semibold" : "text-muted-foreground"}>{s}</span>
+              {i === d.stage && !done && <span className="ml-auto text-xs text-primary">Etapa atual</span>}
+            </li>))}</ol>
+          <Btn className="mt-6 w-full" disabled={done} onClick={() => setState((s) => advanceDeal(s, d.id))}>{done ? "Lote reciclado ✓" : `Confirmar: ${STAGES[d.stage + 1]}`}</Btn>
+        </Card>
+      </div>
+      <Card className="mt-4"><h2 className="mb-3 text-lg font-semibold">Fornecedores</h2>
+        <div className="divide-y divide-border">{d.lots.map((l) => <div key={l.lotId} className="flex justify-between py-3 text-sm"><span className="font-medium">{l.owner}</span><span className="text-muted-foreground">{fmt(l.kg)} kg · {brl(l.price)}/kg · {brl(l.kg * l.price)}</span></div>)}</div>
+      </Card>
+    </>
+  );
+}
+
+function Reports({ st }: P) {
+  const deals = myDeals(st);
+  const me = st.user!.name;
+  const isInd = st.user!.role === "industria";
+  const lotsOf = (d: (typeof deals)[number]) => (isInd ? d.lots : d.lots.filter((l) => l.owner === me));
+  const sent = deals.reduce((a, d) => a + lotsOf(d).reduce((x, l) => x + l.kg, 0), 0);
+  const recycled = deals.filter((d) => d.stage === STAGES.length - 1).reduce((a, d) => a + lotsOf(d).reduce((x, l) => x + l.kg, 0), 0);
+  const kmSaved = deals.reduce((a, d) => a + separateKm(d.lots) - routeKm(d.lots), 0);
+  const coops = new Set(deals.flatMap((d) => d.lots.map((l) => l.owner))).size;
+  const byMat = deals.reduce<Record<string, number>>((a, d) => ({ ...a, [d.material]: (a[d.material] ?? 0) + lotsOf(d).reduce((x, l) => x + l.kg, 0) }), {});
+  const max = Math.max(1, ...Object.values(byMat));
+  const rows: [string, string][] = [
+    ["Material encaminhado", `${fmt(sent)} kg`], ["Efetivamente reciclado", `${fmt(recycled)} kg`],
+    ["Deslocamentos evitados", `${fmt(kmSaved)} km`], [isInd ? "Fornecedores conectados" : "Parceiros na mesma carga", String(coops)],
+    ["Negociações", String(deals.length)], ["CO₂ evitado (estimado)", `${fmt(Math.round(kmSaved * 0.9))} kg`],
   ];
   return (
     <>
-      <Title t={<><span className="text-primary">Olá,</span> Wise Plásticos</>} s="Aqui está um resumo da sua operação." />
-      <div className="grid grid-cols-2 gap-4">
-        {stats.map((s) => (
-          <button key={s.t} onClick={() => go(s.to)} className="flex items-start justify-between rounded-xl border border-border bg-card p-5 text-left transition hover:border-brand">
-            <div><p className="text-sm text-muted-foreground">{s.t}</p><p className="mt-2 text-3xl font-bold">{s.v}</p></div>
-            <span className="grid h-12 w-12 place-items-center rounded-lg bg-accent text-brand"><s.i className="h-6 w-6" /></span>
-          </button>
-        ))}
-      </div>
-      <div className="mt-8 mb-3 flex justify-between"><h2 className="text-lg font-semibold">Demandas recentes</h2><button onClick={() => go("matches")} className="text-sm font-semibold text-primary">Ver todas</button></div>
-      <button onClick={() => go("matches")} className="w-full text-left">
-        <Card className="flex items-center gap-4 transition hover:border-brand">
-          <span className="grid h-11 w-11 place-items-center rounded-full bg-primary text-primary-foreground"><Recycle className="h-5 w-5" /></span>
-          <div className="flex-1"><p className="font-semibold">{demand.material}</p><p className="text-sm text-muted-foreground">{fmt(demand.kg)} kg • Qualidade mín. {demand.q}%</p></div>
-          <div className="text-right"><Badge>Ativo</Badge><p className="mt-1 text-sm text-muted-foreground">08/10/2026</p></div>
-        </Card>
-      </button>
-      <h2 className="mt-8 mb-3 text-lg font-semibold">Materiais disponíveis (match)</h2>
-      <Card className="divide-y divide-border p-0">
-        {[["PET", "1.800 kg", "85%", "bg-tint-blue"], ["Papelão", "1.200 kg", "92%", "bg-tint-orange"], ["PEAD", "600 kg", "88%", "bg-brand"]].map(([m, k, p, c]) => (
-          <button key={m} onClick={() => go("matches")} className="grid w-full grid-cols-3 items-center px-5 py-4 text-left hover:bg-muted">
-            <span className="flex items-center gap-3 font-semibold"><span className={`grid h-10 w-10 place-items-center rounded-full ${c} text-primary-foreground`}><Recycle className="h-5 w-5" /></span>{m}</span>
-            <span className="text-muted-foreground">{k}</span><span className="text-muted-foreground">{p}</span>
-          </button>
-        ))}
+      <Title t="Relatórios" s="Indicadores calculados a partir das suas negociações." action={<Btn variant="ghost" onClick={() => window.print()}><FileText className="h-4 w-4" />Imprimir</Btn>} />
+      <div className="grid gap-4 sm:grid-cols-3">{rows.map(([t, v]) => <Card key={t}><p className="text-sm text-muted-foreground">{t}</p><p className="mt-1 text-2xl font-bold">{v}</p></Card>)}</div>
+      <Card className="mt-4"><h2 className="mb-4 text-lg font-semibold">Volume por material</h2>
+        {Object.keys(byMat).length === 0 ? <p className="text-muted-foreground">Sem dados ainda. Conclua uma negociação para ver os números.</p> :
+          <div className="space-y-3">{Object.entries(byMat).map(([m, v]) => (
+            <div key={m}><div className="mb-1 flex justify-between text-sm"><span className="font-medium">{m}</span><span className="text-muted-foreground">{fmt(v)} kg</span></div>
+              <div className="h-3 rounded-full bg-muted"><div className="h-3 rounded-full bg-brand" style={{ width: `${(v / max) * 100}%` }} /></div></div>))}</div>}
       </Card>
     </>
   );
 }
 
-const initialDemand = { material: "PET", kg: "2000", q: "80", loc: "Recife - PE" };
-
-function DemandForm({ demand, setDemand, go }: { demand: typeof initialDemand; setDemand: (d: typeof initialDemand) => void; go: (s: Screen) => void }) {
-  const [d, setD] = useState(demand);
-  const input = "w-full rounded-lg border border-input bg-muted px-4 py-3 outline-none focus:border-brand";
-  const Label = ({ t }: { t: string }) => <label className="mb-2 mt-6 block font-medium">{t} <span className="text-destructive">*</span></label>;
+function Config({ st, go }: P) {
+  const [name, setName] = useState(st.user!.name);
+  const [saved, setSaved] = useState(false);
   return (
     <div className="max-w-xl">
-      <Title t="Cadastrar Demanda" s="Informe os materiais que você deseja comprar." />
-      <Label t="Material" />
-      <div className="relative">
-        <select value={d.material} onChange={(e) => setD({ ...d, material: e.target.value })} className={`${input} appearance-none`}>
-          {["PET", "PEAD", "Papelão", "Alumínio", "Vidro"].map((m) => <option key={m}>{m}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-4 top-3.5 h-5 w-5" />
-      </div>
-      <Label t="Quantidade (kg)" /><input className={input} type="number" value={d.kg} onChange={(e) => setD({ ...d, kg: e.target.value })} />
-      <Label t="Qualidade mínima (%)" /><input className={input} type="number" value={d.q} onChange={(e) => setD({ ...d, q: e.target.value })} />
-      <Label t="Localização" />
-      <div className="relative"><input className={input} value={d.loc} onChange={(e) => setD({ ...d, loc: e.target.value })} /><MapPin className="absolute right-4 top-3.5 h-5 w-5" /></div>
-      <div className="mt-10"><PrimaryBtn onClick={() => { setDemand(d); go("matches"); }}>Cadastrar Demanda</PrimaryBtn></div>
-      <button onClick={() => go("inicio")} className="mt-4 w-full font-semibold text-primary">Cancelar</button>
-    </div>
-  );
-}
-
-function CoopRow({ c }: { c: (typeof coops)[number] }) {
-  return (
-    <div className="flex items-center gap-4 py-4">
-      <span className={`grid h-14 w-14 place-items-center rounded-full ${c.tint} text-primary-foreground ring-4 ring-muted`}><Recycle className="h-6 w-6" /></span>
-      <div className="flex-1"><p className="font-semibold">{c.name}</p><p className="text-sm text-muted-foreground">{c.kg} kg • {c.q}% • {c.km} km</p></div>
-      <Badge>{c.score}%</Badge>
-    </div>
-  );
-}
-
-function Matches({ demand, go }: { demand: typeof initialDemand; go: (s: Screen) => void }) {
-  return (
-    <>
-      <Title t="Matches encontrados" s="Com base na sua demanda, encontramos as melhores cooperativas para você." />
-      <Card className="flex items-center gap-4">
-        <span className="grid h-11 w-11 place-items-center rounded-full bg-primary text-primary-foreground"><Recycle className="h-5 w-5" /></span>
-        <div className="flex-1"><p className="font-semibold">Demanda: {demand.material}</p><p className="text-sm text-muted-foreground">{fmt(demand.kg)} kg • Qualidade mín. {demand.q}%</p></div>
-        <Badge>Ativa</Badge>
-      </Card>
-      <Card className="mt-4 divide-y divide-border py-1">{coops.map((c) => <CoopRow key={c.name} c={c} />)}</Card>
-      <Card className="mt-4">
-        <p className="mb-4 text-muted-foreground">Total disponível: <b className="text-foreground">{fmt(coops.reduce((a, c) => a + c.kg, 0))} kg</b></p>
-        <PrimaryBtn onClick={() => go("detalhes")}>Ver detalhes do match</PrimaryBtn>
-      </Card>
-    </>
-  );
-}
-
-function Details({ demand, go }: { demand: typeof initialDemand; go: (s: Screen) => void }) {
-  return (
-    <>
-      <button onClick={() => go("matches")} className="mb-2 flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Voltar</button>
-      <Title t="Detalhes do Match" s="Resumo da combinação entre sua demanda e as cooperativas." />
-      <Card className="flex items-center gap-5">
-        <span className="grid h-16 w-16 place-items-center rounded-full bg-muted text-brand"><Factory className="h-8 w-8" /></span>
-        <div><p className="text-sm text-muted-foreground">Indústria</p><p className="text-lg font-semibold">Wise Plásticos</p><p className="text-sm text-muted-foreground">{demand.material} • {fmt(demand.kg)} kg • Qualidade mín. {demand.q}%</p></div>
-      </Card>
-      <div className="mt-4 grid grid-cols-[1fr_220px] gap-4">
-        <Card><h2 className="text-lg font-semibold">Cooperativas selecionadas</h2><div className="divide-y divide-border">{coops.map((c) => <CoopRow key={c.name} c={c} />)}</div></Card>
-        <Card className="flex flex-col items-center justify-center text-center">
-          <div className="grid h-32 w-32 place-items-center rounded-full" style={{ background: "conic-gradient(var(--primary) 92%, var(--border) 0)" }}>
-            <div className="grid h-[108px] w-[108px] place-items-center rounded-full bg-card text-3xl font-bold">92%</div>
-          </div>
-          <p className="mt-3 text-primary">Compatibilidade total</p>
-        </Card>
-      </div>
-      <Card className="mt-4">
-        <div className="mb-5 grid grid-cols-3">
-          <div><p className="text-sm text-muted-foreground">Valor estimado</p><p className="text-lg font-semibold">R$ 3.480</p></div>
-          <div><p className="text-sm text-muted-foreground">Tempo de coleta</p><p className="text-lg font-semibold">2 dias</p></div>
-          <div><p className="text-sm text-muted-foreground">Status</p><Badge>Confirmado</Badge></div>
-        </div>
-        <PrimaryBtn onClick={() => go("rota")}>Ver rota logística</PrimaryBtn>
-      </Card>
-    </>
-  );
-}
-
-function Route_({ go }: { go: (s: Screen) => void }) {
-  const stops = ["Cooperativa A — 6 km", "Cooperativa B — 12 km", "Cooperativa C — 18 km", "Wise Plásticos — entrega"];
-  return (
-    <>
-      <button onClick={() => go("detalhes")} className="mb-2 flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Voltar</button>
-      <Title t="Rota logística" s="Coleta otimizada em Recife - PE · previsão de 2 dias." />
+      <Title t="Configurações" s="Dados da sua conta." />
       <Card>
-        <ol className="relative ml-4 border-l-2 border-dashed border-brand">
-          {stops.map((s, i) => (
-            <li key={s} className="mb-8 ml-6 last:mb-0">
-              <span className="absolute -left-[17px] grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground">{i === 3 ? <Factory className="h-4 w-4" /> : <Truck className="h-4 w-4" />}</span>
-              <p className="pt-1 font-semibold">{s}</p>
-              <p className="text-sm text-muted-foreground">Parada {i + 1}</p>
-            </li>
-          ))}
-        </ol>
+        <Field t="Nome"><input className={inputCls} value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} /></Field>
+        <p className="mt-4 text-sm text-muted-foreground">Perfil: {roleLabel[st.user!.role]}</p>
+        <Btn className="mt-6" disabled={!name.trim()} onClick={() => {
+          const old = st.user!.name, n = name.trim();
+          setState((s) => ({ ...s, user: { ...s.user!, name: n }, lots: s.lots.map((l) => l.owner === old ? { ...l, owner: n } : l), demands: s.demands.map((d) => d.owner === old ? { ...d, owner: n } : d),
+            deals: s.deals.map((d) => ({ ...d, industry: d.industry === old ? n : d.industry, lots: d.lots.map((l) => l.owner === old ? { ...l, owner: n } : l) })) }));
+          setSaved(true);
+        }}>Salvar</Btn>
+        {saved && <p className="mt-3 text-sm text-primary">Salvo!</p>}
       </Card>
-      <div className="mt-6"><PrimaryBtn onClick={() => go("inicio")}>Confirmar e voltar ao início</PrimaryBtn></div>
-    </>
+      <Card className="mt-4">
+        <h2 className="font-semibold">Dados de demonstração</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Apaga tudo que foi cadastrado neste navegador e volta ao exemplo inicial.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Btn variant="ghost" onClick={() => { if (confirm("Restaurar dados de exemplo?")) { setState((s) => ({ ...seed(), user: s.user })); go("inicio"); } }}>Restaurar exemplo</Btn>
+          <Btn variant="ghost" onClick={() => setState((s) => ({ ...s, user: null }))}><LogOut className="h-4 w-4" />Sair / trocar perfil</Btn>
+        </div>
+      </Card>
+    </div>
   );
 }

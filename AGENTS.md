@@ -8,4 +8,4 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
-- The prototype lives in a single route (src/routes/index.tsx) with screen state, because it is a click-through mock without backend.
+- The MVP lives in a single route (src/routes/index.tsx) with screen state; data and business rules (matching, routes, tracking) live in src/lib/reciclo.ts persisted to localStorage, because there is no backend yet.

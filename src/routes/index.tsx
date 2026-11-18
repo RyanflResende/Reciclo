@@ -26,7 +26,7 @@ export const Route = createFileRoute("/")({
 });
 
 type Screen = "inicio" | "demandas" | "demanda-form" | "matches" | "lotes" | "lote-form" | "oportunidades" | "negociacoes" | "negociacao" | "relatorios" | "config";
-type Nav = { s: Screen; id?: string };
+type Nav = { s: Screen; id?: string | undefined };
 type Go = (s: Screen, id?: string) => void;
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -56,7 +56,7 @@ function Index() {
     </Shell>
   );
 }
-type P = { st: State; go: Go; id?: string };
+type P = { st: State; go: Go; id?: string | undefined };
 
 function Login({ onEnter }: { onEnter: (r: Role, name: string) => void }) {
   const [role, setRole] = useState<Role | null>(null);

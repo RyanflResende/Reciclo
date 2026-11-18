@@ -17,10 +17,10 @@ describe("Reciclo matching", () => {
   });
   it("negociação reserva lotes e ao fim marca como vendidos", () => {
     let s = seed();
-    s = createDeal(s, s.demands[0]);
+    s = createDeal(s, s.demands[0]!);
     expect(s.lots.find((l) => l.id === "l1")?.status).toBe("reservado");
-    for (let i = 0; i < STAGES.length; i++) s = advanceDeal(s, s.deals[0].id);
+    for (let i = 0; i < STAGES.length; i++) s = advanceDeal(s, s.deals[0]!.id);
     expect(s.lots.find((l) => l.id === "l1")?.status).toBe("vendido");
-    expect(s.demands[0].status).toBe("concluida");
+    expect(s.demands[0]!.status).toBe("concluida");
   });
 });

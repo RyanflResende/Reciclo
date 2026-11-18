@@ -8,4 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
-- The MVP lives in a single route (src/routes/index.tsx) with screen state; data and business rules (matching, routes, tracking) live in src/lib/reciclo.ts persisted to localStorage, because there is no backend yet.
+- The MVP lives in a single route (src/routes/index.tsx) with screen state; pure business rules (matching, scoring, routes, date formats) live in src/lib/reciclo.ts, and every read/write goes through the database layer in src/lib/reciclo-data.ts (React Query + the generated client) — no browser storage.
+- Multi-step writes (starting a negotiation, advancing a stage, clearing a profile's data) run as database functions so the steps cannot half-apply.
+- The data-driven UI is gated behind useHydrated() so the server render and the first client paint show the same screen; without it the client's empty query cache hydrates over server HTML and React rebuilds the tree.

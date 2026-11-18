@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { createFileRoute, useHydrated } from "@tanstack/react-router";
+import { useCallback, useState, type ReactNode } from "react";
 import {
   Recycle, Home, ClipboardList, Target, Handshake, FileText, Settings, Bell, Factory, Users, User,
   MapPin, ArrowLeft, DollarSign, Package, Truck, Leaf, Plus, Trash2, Pencil, LogOut, Check, Route as RouteIcon, Search,
@@ -7,9 +7,10 @@ import {
 import recife from "@/assets/recife.jpg";
 import logo from "@/assets/reciclo-logo.png.asset.json";
 import {
-  MATERIALS, STAGES, advanceDeal, createDeal, matchDemand, notify, routeKm, routeStops, separateKm, seed, setState, uid, useStore,
+  MATERIALS, STAGES, LAST_STAGE, buildDealItems, isoDate, matchDemand, routeKm, routeStops, separateKm,
   type Demand, type Lot, type Role, type State,
 } from "@/lib/reciclo";
+import { useRecicloData, type Ops } from "@/lib/reciclo-data";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -28,20 +29,49 @@ export const Route = createFileRoute("/")({
 type Screen = "inicio" | "demandas" | "demanda-form" | "matches" | "lotes" | "lote-form" | "oportunidades" | "negociacoes" | "negociacao" | "relatorios" | "config";
 type Nav = { s: Screen; id?: string | undefined };
 type Go = (s: Screen, id?: string) => void;
+type Guard = (fn: () => Promise<unknown>) => Promise<boolean>;
+type P = { st: State; go: Go; id?: string | undefined; ops: Ops; guard: Guard; busy: boolean };
+
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const roleLabel: Record<Role, string> = { industria: "Indústria", cooperativa: "Cooperativa", catador: "Catador" };
 const defaultName: Record<Role, string> = { industria: "Wise Plásticos", cooperativa: "Cooperativa A", catador: "José (catador)" };
 
 function Index() {
-  const st = useStore();
+  const hydrated = useHydrated();
+  const { state: st, ops, isLoading, error, retry } = useRecicloData();
   const [nav, setNav] = useState<Nav>({ s: "inicio" });
-  const go: Go = (s, id) => { setNav({ s, id }); if (typeof window !== "undefined") window.scrollTo(0, 0); };
-  if (!st.user) return <Login onEnter={(role, name) => { setState((s) => ({ ...s, user: { role, name } })); go("inicio"); }} />;
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const go: Go = (s, id) => { setNav({ s, id }); window.scrollTo(0, 0); };
+
+  const guard = useCallback<Guard>(async (fn) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Não foi possível concluir a ação.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  if (!hydrated || isLoading) return <Splash label="Carregando os dados da plataforma..." />;
+  if (error) return <Splash error label="Não foi possível conectar à base de dados." onRetry={retry} />;
+
+  if (!st.user) {
+    return <Login busy={busy} onEnter={async (role, name) => { await ops.enter(role, name); go("inicio"); }} />;
+  }
+
   const isInd = st.user.role === "industria";
-  const p = { st, go, id: nav.id };
+  const p: P = { st, go, id: nav.id, ops, guard, busy };
   return (
-    <Shell st={st} active={nav.s} go={go}>
+    <Shell st={st} active={nav.s} go={go} ops={ops} guard={guard} busy={busy}
+      error={actionError} onDismissError={() => setActionError(null)}>
       {nav.s === "inicio" && (isInd ? <IndDashboard {...p} /> : <SupDashboard {...p} />)}
       {nav.s === "demandas" && <Demands {...p} />}
       {nav.s === "demanda-form" && <DemandForm {...p} />}
@@ -56,16 +86,38 @@ function Index() {
     </Shell>
   );
 }
-type P = { st: State; go: Go; id?: string | undefined };
 
-function Login({ onEnter }: { onEnter: (r: Role, name: string) => void }) {
+function Splash({ label, error, onRetry }: { label: string; error?: boolean; onRetry?: () => void }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-6">
+      <div className="text-center">
+        <img src={logo.url} alt="Logo Reciclo" className="mx-auto h-32 w-auto object-contain" />
+        <p className="mt-4 text-muted-foreground">{label}</p>
+        {error && onRetry && <Btn className="mt-6" onClick={onRetry}>Tentar de novo</Btn>}
+      </div>
+    </div>
+  );
+}
+
+function Login({ onEnter, busy }: { onEnter: (r: Role, name: string) => Promise<void>; busy: boolean }) {
   const [role, setRole] = useState<Role | null>(null);
   const [name, setName] = useState("");
+  const [err, setErr] = useState("");
   const roles: { r: Role; icon: typeof Factory; d: string }[] = [
     { r: "industria", icon: Factory, d: "Compre materiais recicláveis" },
     { r: "cooperativa", icon: Users, d: "Comercialize seus materiais" },
     { r: "catador", icon: User, d: "Cadastre seus materiais" },
   ];
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!role) return;
+    setErr("");
+    try {
+      await onEnter(role, name.trim());
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : "Não foi possível entrar. Tente de novo.");
+    }
+  };
   return (
     <div className="min-h-screen grid md:grid-cols-2 bg-card">
       <div className="flex flex-col items-center justify-center px-8 py-12">
@@ -73,7 +125,7 @@ function Login({ onEnter }: { onEnter: (r: Role, name: string) => void }) {
         <p className="mt-1 text-center text-lg text-primary/80">Conectando resíduos<br />a um futuro melhor</p>
         <div className="mt-8 w-full max-w-md space-y-3">
           {roles.map((x) => (
-            <button key={x.r} onClick={() => { setRole(x.r); setName(defaultName[x.r]); }}
+            <button key={x.r} onClick={() => { setRole(x.r); setName(defaultName[x.r]); setErr(""); }}
               className={`group flex w-full items-center gap-4 rounded-xl border p-4 text-left transition hover:border-brand hover:bg-accent ${role === x.r ? "border-brand bg-accent" : "border-border bg-card"}`}>
               <span className="grid h-14 w-14 place-items-center rounded-full bg-muted text-primary"><x.icon className="h-7 w-7" /></span>
               <span className="flex-1"><span className="block font-semibold">{roleLabel[x.r]}</span><span className="text-sm text-muted-foreground">{x.d}</span></span>
@@ -81,10 +133,13 @@ function Login({ onEnter }: { onEnter: (r: Role, name: string) => void }) {
             </button>
           ))}
           {role && (
-            <form className="space-y-3 pt-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onEnter(role, name.trim()); }}>
+            <form className="space-y-3 pt-3" onSubmit={submit}>
               <label className="block text-sm font-medium">Nome da {role === "catador" ? "pessoa" : "organização"}</label>
               <input autoFocus className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
-              <button className="w-full rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground hover:bg-primary/90">Entrar como {roleLabel[role]}</button>
+              <button disabled={busy || !name.trim()} className="w-full rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                {busy ? "Entrando..." : `Entrar como ${roleLabel[role]}`}
+              </button>
+              {err && <p className="text-sm text-destructive">{err}</p>}
             </form>
           )}
         </div>
@@ -100,7 +155,9 @@ function Login({ onEnter }: { onEnter: (r: Role, name: string) => void }) {
   );
 }
 
-function Shell({ st, active, go, children }: { st: State; active: Screen; go: Go; children: ReactNode }) {
+function Shell({ st, active, go, ops, guard, busy, error, onDismissError, children }: {
+  st: State; active: Screen; go: Go; ops: Ops; guard: Guard; busy: boolean; error: string | null; onDismissError: () => void; children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const u = st.user!;
@@ -115,7 +172,6 @@ function Shell({ st, active, go, children }: { st: State; active: Screen; go: Go
     { k: "config", t: "Configurações", i: Settings },
   ];
   const unread = st.notices.filter((n) => !n.read).length;
-  const logout = () => setState((s) => ({ ...s, user: null }));
   return (
     <div className="flex min-h-screen bg-background">
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar p-5 text-sidebar-foreground transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
@@ -134,7 +190,7 @@ function Shell({ st, active, go, children }: { st: State; active: Screen; go: Go
         <div className="mt-auto flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-card font-bold text-primary">{u.name[0]}</span>
           <div className="flex-1 min-w-0"><p className="truncate text-sm font-semibold text-primary-foreground">{u.name}</p><p className="text-xs">{roleLabel[u.role]}</p></div>
-          <button onClick={logout} aria-label="Sair" className="rounded p-1.5 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" /></button>
+          <button onClick={() => ops.logout()} aria-label="Sair" className="rounded p-1.5 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" /></button>
         </div>
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-foreground/40 md:hidden" onClick={() => setMenu(false)} />}
@@ -143,7 +199,7 @@ function Shell({ st, active, go, children }: { st: State; active: Screen; go: Go
           <button className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold md:hidden" onClick={() => setMenu(true)}>Menu</button>
           <div className="ml-auto flex items-center gap-4">
             <div className="relative">
-              <button aria-label="Notificações" onClick={() => { setOpen(!open); if (!open) setState((s) => ({ ...s, notices: s.notices.map((n) => ({ ...n, read: true })) })); }} className="relative rounded-full p-2 hover:bg-muted">
+              <button aria-label="Notificações" onClick={() => { setOpen(!open); if (!open) void guard(() => ops.markNoticesRead()); }} className="relative rounded-full p-2 hover:bg-muted">
                 <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread}</span>}
               </button>
               {open && (
@@ -151,13 +207,19 @@ function Shell({ st, active, go, children }: { st: State; active: Screen; go: Go
                   <p className="px-3 py-2 text-sm font-semibold">Notificações</p>
                   {st.notices.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">Nada por aqui.</p>}
                   <div className="max-h-80 overflow-auto">{st.notices.map((n) => <p key={n.id} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">{n.text}</p>)}</div>
-                  {st.notices.length > 0 && <button onClick={() => setState((s) => ({ ...s, notices: [] }))} className="w-full px-3 py-2 text-left text-sm font-semibold text-primary">Limpar</button>}
+                  {st.notices.length > 0 && <button onClick={() => void guard(() => ops.clearNotices())} className="w-full px-3 py-2 text-left text-sm font-semibold text-primary">Limpar</button>}
                 </div>
               )}
             </div>
             <button onClick={() => go("config")} className="grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{u.name[0]}</button>
           </div>
         </div>
+        {error && (
+          <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <span>{error}</span>
+            <button onClick={onDismissError} aria-label="Fechar aviso" className="font-bold">×</button>
+          </div>
+        )}
         <div className="mx-auto max-w-4xl">{children}</div>
       </main>
     </div>
@@ -192,16 +254,16 @@ const MatIcon = () => <span className="grid h-11 w-11 shrink-0 place-items-cente
 
 /* ---------- Indústria ---------- */
 function IndDashboard({ st, go }: P) {
-  const me = st.user!.name;
-  const mine = st.demands.filter((d) => d.owner === me);
-  const deals = st.deals.filter((d) => d.industry === me);
+  const me = st.user!;
+  const mine = st.demands.filter((d) => d.ownerId === me.id);
+  const deals = st.deals.filter((d) => d.industryId === me.id);
   const active = mine.filter((d) => d.status === "ativa");
   const matchCount = active.reduce((a, d) => a + matchDemand(d, st.lots).picked.length, 0);
-  const inNeg = deals.filter((d) => d.stage < STAGES.length - 1).reduce((a, d) => a + d.lots.reduce((x, l) => x + l.kg, 0), 0);
+  const inNeg = deals.filter((d) => d.stage < LAST_STAGE).reduce((a, d) => a + d.lots.reduce((x, l) => x + l.kg, 0), 0);
   const saved = deals.reduce((a, d) => a + (separateKm(d.lots) - routeKm(d.lots)) * 4.5, 0);
   return (
     <>
-      <Title t={<><span className="text-primary">Olá,</span> {me}</>} s="Aqui está um resumo da sua operação." action={<Btn onClick={() => go("demanda-form")}><Plus className="h-4 w-4" />Nova demanda</Btn>} />
+      <Title t={<><span className="text-primary">Olá,</span> {me.name}</>} s="Aqui está um resumo da sua operação." action={<Btn onClick={() => go("demanda-form")}><Plus className="h-4 w-4" />Nova demanda</Btn>} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Stat t="Demandas ativas" v={String(active.length)} i={ClipboardList} onClick={() => go("demandas")} />
         <Stat t="Lotes compatíveis" v={String(matchCount)} i={Target} onClick={() => go("matches")} />
@@ -231,8 +293,8 @@ function IndDashboard({ st, go }: P) {
   );
 }
 
-function Demands({ st, go }: P) {
-  const mine = st.demands.filter((d) => d.owner === st.user!.name);
+function Demands({ st, go, ops, guard, busy }: P) {
+  const mine = st.demands.filter((d) => d.ownerId === st.user!.id);
   return (
     <>
       <Title t="Minhas demandas" s="Materiais que você deseja comprar." action={<Btn onClick={() => go("demanda-form")}><Plus className="h-4 w-4" />Nova demanda</Btn>} />
@@ -247,7 +309,7 @@ function Demands({ st, go }: P) {
               <div className="flex gap-2">
                 {d.status === "ativa" && <Btn onClick={() => go("matches", d.id)}>Ver matches</Btn>}
                 {d.status !== "ativa" && <Btn variant="ghost" onClick={() => go("negociacoes")}>Negociação</Btn>}
-                {d.status === "ativa" && <button aria-label="Excluir" onClick={() => confirm("Excluir esta demanda?") && setState((s) => ({ ...s, demands: s.demands.filter((x) => x.id !== d.id) }))} className="rounded-lg border border-border p-3 hover:bg-muted"><Trash2 className="h-4 w-4" /></button>}
+                {d.status === "ativa" && <button aria-label="Excluir" disabled={busy} onClick={() => confirm("Excluir esta demanda?") && void guard(() => ops.deleteDemand(d.id))} className="rounded-lg border border-border p-3 hover:bg-muted disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>}
               </div>
             </Card>);
         })}</div>
@@ -256,17 +318,25 @@ function Demands({ st, go }: P) {
   );
 }
 
-function DemandForm({ st, go }: P) {
+function DemandForm({ go, ops }: P) {
   const [d, setD] = useState({ material: "PET", kg: "2000", q: "80", loc: "Recife - PE" });
   const [err, setErr] = useState("");
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
     const kg = Number(d.kg), q = Number(d.q);
     if (!(kg > 0)) return setErr("Informe uma quantidade maior que zero.");
     if (!(q >= 0 && q <= 100)) return setErr("A qualidade deve estar entre 0 e 100%.");
     if (!d.loc.trim()) return setErr("Informe a localização.");
-    const nd: Demand = { id: uid(), owner: st.user!.name, material: d.material, kg, minQuality: q, location: d.loc, createdAt: new Date().toLocaleDateString("pt-BR"), status: "ativa" };
-    setState((s) => notify({ ...s, demands: [nd, ...s.demands] }, `Demanda de ${fmt(kg)} kg de ${d.material} cadastrada.`));
-    go("matches", nd.id);
+    setErr("");
+    setSaving(true);
+    try {
+      const id = await ops.createDemand({ material: d.material, kg, minQuality: q, location: d.loc });
+      go("matches", id ?? undefined);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Não foi possível cadastrar a demanda.");
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <div className="max-w-xl">
@@ -277,20 +347,23 @@ function DemandForm({ st, go }: P) {
       <Field t="Qualidade mínima (%)"><input className={inputCls} type="number" min={0} max={100} value={d.q} onChange={(e) => setD({ ...d, q: e.target.value })} /></Field>
       <Field t="Localização"><div className="relative"><input className={inputCls} value={d.loc} onChange={(e) => setD({ ...d, loc: e.target.value })} /><MapPin className="absolute right-4 top-3.5 h-5 w-5" /></div></Field>
       {err && <p className="mt-4 text-sm text-destructive">{err}</p>}
-      <Btn className="mt-8 w-full" onClick={save}>Cadastrar demanda</Btn>
+      <Btn className="mt-8 w-full" disabled={saving} onClick={save}>{saving ? "Cadastrando..." : "Cadastrar demanda"}</Btn>
       <button onClick={() => go("demandas")} className="mt-4 w-full font-semibold text-primary">Cancelar</button>
     </div>
   );
 }
 
-function Matches({ st, go, id }: P) {
-  const mine = st.demands.filter((d) => d.owner === st.user!.name && d.status === "ativa");
+function Matches({ st, go, id, ops, guard, busy }: P) {
+  const mine = st.demands.filter((d) => d.ownerId === st.user!.id && d.status === "ativa");
   const [sel, setSel] = useState(id ?? mine[0]?.id);
   const demand = mine.find((d) => d.id === sel) ?? mine[0];
   if (!demand) return (<><Title t="Matches" s="Cruzamos sua demanda com os lotes disponíveis." /><Empty t="Nenhuma demanda ativa para buscar matches." action={<Btn onClick={() => go("demanda-form")}>Cadastrar demanda</Btn>} /></>);
   const m = matchDemand(demand, st.lots);
   const stops = routeStops(m.picked.map((p) => ({ owner: p.lot.owner, km: p.lot.km, kg: p.kg })));
-  const start = () => { setState((s) => createDeal(s, demand)); go("negociacoes"); };
+  const start = async () => {
+    const ok = await guard(() => ops.startDeal(demand.id, buildDealItems(demand, st.lots)));
+    if (ok) go("negociacoes");
+  };
   return (
     <>
       <Title t="Matches encontrados" s="Tipo + quantidade + qualidade + localização: as melhores fontes para você." />
@@ -323,7 +396,7 @@ function Matches({ st, go, id }: P) {
               <div><p className="text-sm text-muted-foreground">Rota consolidada</p><p className="text-lg font-semibold">{routeKm(stops)} km</p></div>
               <div><p className="text-sm text-muted-foreground">Sem consolidar</p><p className="text-lg font-semibold">{separateKm(stops)} km</p></div>
             </div>
-            <Btn className="w-full" onClick={start}><Handshake className="h-4 w-4" />Iniciar negociação e agendar coleta</Btn>
+            <Btn className="w-full" disabled={busy} onClick={start}><Handshake className="h-4 w-4" />{busy ? "Abrindo negociação..." : "Iniciar negociação e agendar coleta"}</Btn>
           </Card>
         </>
       )}
@@ -333,14 +406,14 @@ function Matches({ st, go, id }: P) {
 
 /* ---------- Cooperativa / Catador ---------- */
 function SupDashboard({ st, go }: P) {
-  const me = st.user!.name;
-  const lots = st.lots.filter((l) => l.owner === me);
-  const deals = st.deals.filter((d) => d.lots.some((l) => l.owner === me));
-  const earned = deals.reduce((a, d) => a + d.lots.filter((l) => l.owner === me).reduce((x, l) => x + l.kg * l.price, 0), 0);
+  const me = st.user!;
+  const lots = st.lots.filter((l) => l.ownerId === me.id);
+  const deals = st.deals.filter((d) => d.lots.some((l) => l.ownerId === me.id));
+  const earned = deals.reduce((a, d) => a + d.lots.filter((l) => l.ownerId === me.id).reduce((x, l) => x + l.kg * l.price, 0), 0);
   const opps = st.demands.filter((d) => d.status === "ativa" && lots.some((l) => l.status === "disponivel" && l.material === d.material && l.quality >= d.minQuality));
   return (
     <>
-      <Title t={<><span className="text-primary">Olá,</span> {me}</>} s="Acompanhe seus lotes e negociações." action={<Btn onClick={() => go("lote-form")}><Plus className="h-4 w-4" />Cadastrar material</Btn>} />
+      <Title t={<><span className="text-primary">Olá,</span> {me.name}</>} s="Acompanhe seus lotes e negociações." action={<Btn onClick={() => go("lote-form")}><Plus className="h-4 w-4" />Cadastrar material</Btn>} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Stat t="Lotes disponíveis" v={String(lots.filter((l) => l.status === "disponivel").length)} i={Package} onClick={() => go("lotes")} />
         <Stat t="Oportunidades compatíveis" v={String(opps.length)} i={Search} onClick={() => go("oportunidades")} />
@@ -358,8 +431,8 @@ const OppCard = ({ d }: { d: Demand }) => (
   </Card>
 );
 
-function Lots({ st, go }: P) {
-  const lots = st.lots.filter((l) => l.owner === st.user!.name);
+function Lots({ st, go, ops, guard, busy }: P) {
+  const lots = st.lots.filter((l) => l.ownerId === st.user!.id);
   return (
     <>
       <Title t="Meus lotes" s="Materiais que você tem disponíveis para venda." action={<Btn onClick={() => go("lote-form")}><Plus className="h-4 w-4" />Cadastrar material</Btn>} />
@@ -371,7 +444,7 @@ function Lots({ st, go }: P) {
             {statusLot(l)}
             {l.status === "disponivel" && <div className="flex gap-2">
               <button aria-label="Editar" onClick={() => go("lote-form", l.id)} className="rounded-lg border border-border p-3 hover:bg-muted"><Pencil className="h-4 w-4" /></button>
-              <button aria-label="Excluir" onClick={() => confirm("Excluir este lote?") && setState((s) => ({ ...s, lots: s.lots.filter((x) => x.id !== l.id) }))} className="rounded-lg border border-border p-3 hover:bg-muted"><Trash2 className="h-4 w-4" /></button>
+              <button aria-label="Excluir" disabled={busy} onClick={() => confirm("Excluir este lote?") && void guard(() => ops.deleteLot(l.id))} className="rounded-lg border border-border p-3 hover:bg-muted disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
             </div>}
           </Card>))}</div>
       )}
@@ -379,18 +452,30 @@ function Lots({ st, go }: P) {
   );
 }
 
-function LotForm({ st, go, id }: P) {
+function LotForm({ st, go, id, ops }: P) {
   const ex = st.lots.find((l) => l.id === id);
   const [d, setD] = useState({ material: ex?.material ?? "PET", kg: String(ex?.kg ?? 500), quality: String(ex?.quality ?? 85), location: ex?.location ?? "Campo Grande", km: String(ex?.km ?? 8), date: ex?.date ?? new Date().toLocaleDateString("pt-BR"), price: String(ex?.price ?? 2), transport: ex?.transport ?? true });
   const [err, setErr] = useState("");
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
     const kg = Number(d.kg), quality = Number(d.quality), km = Number(d.km), price = Number(d.price);
     if (!(kg > 0)) return setErr("Informe uma quantidade maior que zero.");
     if (!(quality >= 0 && quality <= 100)) return setErr("A qualidade deve estar entre 0 e 100%.");
     if (!(km >= 0) || !(price >= 0) || !d.location.trim()) return setErr("Preencha localização, distância e valor.");
-    const lot: Lot = { id: ex?.id ?? uid(), owner: st.user!.name, material: d.material, kg, quality, km, location: d.location, date: d.date, price, transport: d.transport, status: "disponivel" };
-    setState((s) => notify({ ...s, lots: ex ? s.lots.map((l) => (l.id === ex.id ? lot : l)) : [lot, ...s.lots] }, ex ? `Lote de ${d.material} atualizado.` : `Lote de ${fmt(kg)} kg de ${d.material} cadastrado.`));
-    go("lotes");
+    const availableOn = isoDate(d.date);
+    if (!availableOn) return setErr("Data inválida. Use o formato DD/MM/AAAA.");
+    setErr("");
+    setSaving(true);
+    try {
+      const input = { material: d.material, kg, quality, km, location: d.location, availableOn, price, transport: d.transport };
+      if (ex) await ops.updateLot(ex.id, input);
+      else await ops.createLot(input);
+      go("lotes");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Não foi possível salvar o lote.");
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <div className="max-w-xl">
@@ -407,22 +492,22 @@ function LotForm({ st, go, id }: P) {
       </div>
       <label className="mt-6 flex items-center gap-3 font-medium"><input type="checkbox" className="h-5 w-5 accent-[var(--primary)]" checked={d.transport} onChange={(e) => setD({ ...d, transport: e.target.checked })} />Preciso de transporte</label>
       {err && <p className="mt-4 text-sm text-destructive">{err}</p>}
-      <Btn className="mt-8 w-full" onClick={save}>{ex ? "Salvar alterações" : "Cadastrar lote"}</Btn>
+      <Btn className="mt-8 w-full" disabled={saving} onClick={save}>{saving ? "Salvando..." : ex ? "Salvar alterações" : "Cadastrar lote"}</Btn>
       <button onClick={() => go("lotes")} className="mt-4 w-full font-semibold text-primary">Cancelar</button>
     </div>
   );
 }
 
 function Opportunities({ st }: P) {
-  const me = st.user!.name;
-  const myLots = st.lots.filter((l) => l.owner === me && l.status === "disponivel");
+  const me = st.user!;
+  const myLots = st.lots.filter((l) => l.ownerId === me.id && l.status === "disponivel");
   const open = st.demands.filter((d) => d.status === "ativa");
   return (
     <>
       <Title t="Oportunidades" s="Demandas abertas das indústrias. Quando a indústria inicia a negociação, seus lotes compatíveis são reservados." />
       {open.length === 0 ? <Empty t="Nenhuma demanda aberta no momento." /> : <div className="space-y-3">{open.map((d) => {
         const fit = myLots.filter((l) => l.material === d.material && l.quality >= d.minQuality);
-        const inMatch = matchDemand(d, st.lots).picked.some((p) => p.lot.owner === me);
+        const inMatch = matchDemand(d, st.lots).picked.some((p) => p.lot.ownerId === me.id);
         return (
           <Card key={d.id}>
             <div className="flex items-center gap-4"><span className="grid h-11 w-11 place-items-center rounded-full bg-muted text-brand"><Factory className="h-5 w-5" /></span>
@@ -437,7 +522,9 @@ function Opportunities({ st }: P) {
 }
 
 /* ---------- Comum ---------- */
-const myDeals = (st: State) => st.user!.role === "industria" ? st.deals.filter((d) => d.industry === st.user!.name) : st.deals.filter((d) => d.lots.some((l) => l.owner === st.user!.name));
+const myDeals = (st: State) => st.user!.role === "industria"
+  ? st.deals.filter((d) => d.industryId === st.user!.id)
+  : st.deals.filter((d) => d.lots.some((l) => l.ownerId === st.user!.id));
 
 function Deals({ st, go }: P) {
   const deals = myDeals(st);
@@ -452,7 +539,7 @@ function Deals({ st, go }: P) {
               <Card className="transition hover:border-brand">
                 <div className="flex items-center gap-4"><MatIcon />
                   <div className="flex-1"><p className="font-semibold">{d.material} · {fmt(kg)} kg → {d.industry}</p><p className="text-sm text-muted-foreground">{d.lots.map((l) => l.owner).join(" + ")} • {d.createdAt}</p></div>
-                  {d.stage === STAGES.length - 1 ? <Badge tone="muted">Concluída</Badge> : <Badge tone="warn">{STAGES[d.stage]}</Badge>}
+                  {d.stage === LAST_STAGE ? <Badge tone="muted">Concluída</Badge> : <Badge tone="warn">{STAGES[d.stage]}</Badge>}
                 </div>
                 <div className="mt-4 flex gap-1">{STAGES.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= d.stage ? "bg-brand" : "bg-border"}`} />)}</div>
               </Card>
@@ -463,13 +550,13 @@ function Deals({ st, go }: P) {
   );
 }
 
-function DealDetail({ st, go, id }: P) {
+function DealDetail({ st, go, id, ops, guard, busy }: P) {
   const d = st.deals.find((x) => x.id === id);
   if (!d) return <Empty t="Negociação não encontrada." action={<Btn onClick={() => go("negociacoes")}>Voltar</Btn>} />;
   const stops = routeStops(d.lots);
   const kg = d.lots.reduce((a, l) => a + l.kg, 0);
   const value = d.lots.reduce((a, l) => a + l.kg * l.price, 0);
-  const done = d.stage === STAGES.length - 1;
+  const done = d.stage === LAST_STAGE;
   return (
     <>
       <Back onClick={() => go("negociacoes")} />
@@ -498,7 +585,7 @@ function DealDetail({ st, go, id }: P) {
               <span className={i <= d.stage ? "font-semibold" : "text-muted-foreground"}>{s}</span>
               {i === d.stage && !done && <span className="ml-auto text-xs text-primary">Etapa atual</span>}
             </li>))}</ol>
-          <Btn className="mt-6 w-full" disabled={done} onClick={() => setState((s) => advanceDeal(s, d.id))}>{done ? "Lote reciclado ✓" : `Confirmar: ${STAGES[d.stage + 1]}`}</Btn>
+          <Btn className="mt-6 w-full" disabled={done || busy} onClick={() => void guard(() => ops.advanceDeal(d.id))}>{done ? "Lote reciclado ✓" : `Confirmar: ${STAGES[d.stage + 1]}`}</Btn>
         </Card>
       </div>
       <Card className="mt-4"><h2 className="mb-3 text-lg font-semibold">Fornecedores</h2>
@@ -510,11 +597,11 @@ function DealDetail({ st, go, id }: P) {
 
 function Reports({ st }: P) {
   const deals = myDeals(st);
-  const me = st.user!.name;
-  const isInd = st.user!.role === "industria";
-  const lotsOf = (d: (typeof deals)[number]) => (isInd ? d.lots : d.lots.filter((l) => l.owner === me));
+  const me = st.user!;
+  const isInd = me.role === "industria";
+  const lotsOf = (d: (typeof deals)[number]) => (isInd ? d.lots : d.lots.filter((l) => l.ownerId === me.id));
   const sent = deals.reduce((a, d) => a + lotsOf(d).reduce((x, l) => x + l.kg, 0), 0);
-  const recycled = deals.filter((d) => d.stage === STAGES.length - 1).reduce((a, d) => a + lotsOf(d).reduce((x, l) => x + l.kg, 0), 0);
+  const recycled = deals.filter((d) => d.stage === LAST_STAGE).reduce((a, d) => a + lotsOf(d).reduce((x, l) => x + l.kg, 0), 0);
   const kmSaved = deals.reduce((a, d) => a + separateKm(d.lots) - routeKm(d.lots), 0);
   const coops = new Set(deals.flatMap((d) => d.lots.map((l) => l.owner))).size;
   const byMat = deals.reduce<Record<string, number>>((a, d) => ({ ...a, [d.material]: (a[d.material] ?? 0) + lotsOf(d).reduce((x, l) => x + l.kg, 0) }), {});
@@ -538,29 +625,28 @@ function Reports({ st }: P) {
   );
 }
 
-function Config({ st, go }: P) {
+function Config({ st, go, ops, guard, busy }: P) {
   const [name, setName] = useState(st.user!.name);
   const [saved, setSaved] = useState(false);
+  const save = async () => {
+    const ok = await guard(() => ops.renameMe(name));
+    setSaved(ok);
+  };
   return (
     <div className="max-w-xl">
       <Title t="Configurações" s="Dados da sua conta." />
       <Card>
         <Field t="Nome"><input className={inputCls} value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} /></Field>
         <p className="mt-4 text-sm text-muted-foreground">Perfil: {roleLabel[st.user!.role]}</p>
-        <Btn className="mt-6" disabled={!name.trim()} onClick={() => {
-          const old = st.user!.name, n = name.trim();
-          setState((s) => ({ ...s, user: { ...s.user!, name: n }, lots: s.lots.map((l) => l.owner === old ? { ...l, owner: n } : l), demands: s.demands.map((d) => d.owner === old ? { ...d, owner: n } : d),
-            deals: s.deals.map((d) => ({ ...d, industry: d.industry === old ? n : d.industry, lots: d.lots.map((l) => l.owner === old ? { ...l, owner: n } : l) })) }));
-          setSaved(true);
-        }}>Salvar</Btn>
+        <Btn className="mt-6" disabled={!name.trim() || busy} onClick={save}>Salvar</Btn>
         {saved && <p className="mt-3 text-sm text-primary">Salvo!</p>}
       </Card>
       <Card className="mt-4">
-        <h2 className="font-semibold">Dados de demonstração</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Apaga tudo que foi cadastrado neste navegador e volta ao exemplo inicial.</p>
+        <h2 className="font-semibold">Seus dados</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Apaga os lotes, demandas, negociações e avisos criados por este perfil. Os demais participantes continuam no ar.</p>
         <div className="mt-4 flex flex-wrap gap-3">
-          <Btn variant="ghost" onClick={() => { if (confirm("Restaurar dados de exemplo?")) { setState((s) => ({ ...seed(), user: s.user })); go("inicio"); } }}>Restaurar exemplo</Btn>
-          <Btn variant="ghost" onClick={() => setState((s) => ({ ...s, user: null }))}><LogOut className="h-4 w-4" />Sair / trocar perfil</Btn>
+          <Btn variant="ghost" disabled={busy} onClick={() => { if (confirm("Apagar os dados deste perfil?")) void guard(() => ops.resetMyData()).then((ok) => ok && go("inicio")); }}>Apagar meus dados</Btn>
+          <Btn variant="ghost" onClick={() => ops.logout()}><LogOut className="h-4 w-4" />Sair / trocar perfil</Btn>
         </div>
       </Card>
     </div>

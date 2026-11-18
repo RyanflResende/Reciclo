@@ -14,16 +14,277 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      deal_lots: {
+        Row: {
+          deal_id: string
+          id: string
+          kg: number
+          km: number
+          lot_id: string
+          price: number
+        }
+        Insert: {
+          deal_id: string
+          id?: string
+          kg: number
+          km: number
+          lot_id: string
+          price: number
+        }
+        Update: {
+          deal_id?: string
+          id?: string
+          kg?: number
+          km?: number
+          lot_id?: string
+          price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deal_lots_deal_id_fkey"
+            columns: ["deal_id"]
+            isOneToOne: false
+            referencedRelation: "deals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deal_lots_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "lots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      deals: {
+        Row: {
+          created_at: string
+          created_on: string
+          demand_id: string
+          id: string
+          industry_id: string
+          material: string
+          stage: number
+        }
+        Insert: {
+          created_at?: string
+          created_on?: string
+          demand_id: string
+          id?: string
+          industry_id: string
+          material: string
+          stage?: number
+        }
+        Update: {
+          created_at?: string
+          created_on?: string
+          demand_id?: string
+          id?: string
+          industry_id?: string
+          material?: string
+          stage?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deals_demand_id_fkey"
+            columns: ["demand_id"]
+            isOneToOne: false
+            referencedRelation: "demands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deals_industry_id_fkey"
+            columns: ["industry_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      demands: {
+        Row: {
+          created_at: string
+          created_on: string
+          id: string
+          kg: number
+          location: string
+          material: string
+          min_quality: number
+          owner_id: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          created_on?: string
+          id?: string
+          kg: number
+          location: string
+          material: string
+          min_quality: number
+          owner_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          created_on?: string
+          id?: string
+          kg?: number
+          location?: string
+          material?: string
+          min_quality?: number
+          owner_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "demands_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lots: {
+        Row: {
+          available_on: string
+          created_at: string
+          id: string
+          kg: number
+          km: number
+          location: string
+          material: string
+          owner_id: string
+          price: number
+          quality: number
+          status: string
+          transport: boolean
+        }
+        Insert: {
+          available_on: string
+          created_at?: string
+          id?: string
+          kg: number
+          km: number
+          location: string
+          material: string
+          owner_id: string
+          price: number
+          quality: number
+          status?: string
+          transport?: boolean
+        }
+        Update: {
+          available_on?: string
+          created_at?: string
+          id?: string
+          kg?: number
+          km?: number
+          location?: string
+          material?: string
+          owner_id?: string
+          price?: number
+          quality?: number
+          status?: string
+          transport?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lots_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notices: {
+        Row: {
+          created_at: string
+          id: string
+          is_read: boolean
+          message: string
+          participant_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          message: string
+          participant_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          message?: string
+          participant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notices_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      participant_roles: {
+        Row: {
+          participant_id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Insert: {
+          participant_id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          participant_id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "participant_roles_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      participants: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      advance_deal: { Args: { p_deal_id: string }; Returns: number }
+      reset_my_data: { Args: { p_participant: string }; Returns: undefined }
+      start_deal: {
+        Args: { p_demand_id: string; p_items: Json }
+        Returns: string
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "industria" | "cooperativa" | "catador"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +411,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["industria", "cooperativa", "catador"],
+    },
   },
 } as const

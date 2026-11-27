@@ -11,3 +11,4 @@
 - The MVP lives in a single route (src/routes/index.tsx) with screen state; pure business rules (matching, scoring, routes, date formats) live in src/lib/reciclo.ts, and every read/write goes through the database layer in src/lib/reciclo-data.ts (React Query + the generated client) — no browser storage.
 - Multi-step writes (starting a negotiation, advancing a stage, clearing a profile's data) run as database functions so the steps cannot half-apply.
 - The data-driven UI is gated behind useHydrated() so the server render and the first client paint show the same screen; without it the client's empty query cache hydrates over server HTML and React rebuilds the tree.
+- High-contrast mode is a `.hc` class on <html> that overrides the theme variables in src/styles.css; components keep using theme tokens so the mode covers them automatically.

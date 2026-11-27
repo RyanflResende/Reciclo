@@ -168,3 +168,37 @@
   --color-tint-orange: var(--tint-orange);
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Alto contraste: ativado pelo botão "Alto contraste" (classe .hc no <html>) */
+:root.hc {
+  --background: #000;
+  --foreground: #fff;
+  --card: #000;
+  --card-foreground: #fff;
+  --popover: #000;
+  --popover-foreground: #fff;
+  --primary: #ffeb3b;
+  --primary-foreground: #000;
+  --muted: #111;
+  --muted-foreground: #fff;
+  --accent: #222;
+  --accent-foreground: #ffeb3b;
+  --border: #fff;
+  --input: #fff;
+  --sidebar: #000;
+  --sidebar-foreground: #fff;
+  --sidebar-accent: #333;
+  --brand: #ffeb3b;
+  --tint-blue: #4fc3f7;
+  --tint-orange: #ffb74d;
+  --destructive: #ff5252;
+}
+:root.hc .nav-active { outline: 2px solid #ffeb3b; }
+
+/*
+ * Pontos de quebra usados no app (Tailwind):
+ *  - Mobile: até 767px — menu lateral recolhido, botão "Menu" visível.
+ *  - Tablet/Desktop pequeno: sm = 640px — grades de 2 colunas.
+ *  - Desktop: md = 768px — menu lateral fixo e tela de entrada com foto.
+ */
+:root.hc aside .text-primary-foreground { color: #fff; }

@@ -1,8 +1,8 @@
 import { createFileRoute, useHydrated } from "@tanstack/react-router";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Recycle, Home, ClipboardList, Target, Handshake, FileText, Settings, Bell, Factory, Users, User,
-  MapPin, ArrowLeft, DollarSign, Package, Truck, Leaf, Plus, Trash2, Pencil, LogOut, Check, Route as RouteIcon, Search,
+  MapPin, ArrowLeft, DollarSign, Package, Truck, Leaf, Plus, Trash2, Pencil, LogOut, Check, Route as RouteIcon, Search, Contrast, ChevronLeft, ChevronRight, Pause, Play,
 } from "lucide-react";
 import recife from "@/assets/recife.jpg";
 import logo from "@/assets/reciclo-logo.png.asset.json";
@@ -172,20 +172,35 @@ function Shell({ st, active, go, ops, guard, busy, error, onDismissError, childr
     { k: "config", t: "Configurações", i: Settings },
   ];
   const unread = st.notices.filter((n) => !n.read).length;
+  const [hc, setHc] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    document.documentElement.classList.toggle("hc", hc);
+  }, [hc]);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   return (
     <div className="flex min-h-screen bg-background">
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar p-5 text-sidebar-foreground transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
         <button onClick={() => go("inicio")} className="flex items-center gap-2 text-xl font-bold text-primary-foreground"><Recycle className="h-7 w-7 text-brand" /> RECICLO</button>
-        <nav className="mt-8 space-y-1">
+        <nav className="mt-8" aria-label="Menu principal">
+          <ul className="space-y-1">
           {nav.map((n) => {
             const on = active === n.k || n.also?.includes(active);
             return (
-              <button key={n.k} onClick={() => { go(n.k); setMenu(false); }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${on ? "bg-sidebar-accent text-primary-foreground" : "hover:bg-sidebar-accent/60"}`}>
+              <li key={n.k}>
+              <button onClick={() => { go(n.k); setMenu(false); }} aria-current={on ? "page" : undefined}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${on ? "nav-active bg-sidebar-accent text-primary-foreground" : "hover:bg-sidebar-accent/60"}`}>
                 <n.i className="h-5 w-5" /> {n.t}
               </button>
+              </li>
             );
           })}
+          </ul>
         </nav>
         <div className="mt-auto flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-card font-bold text-primary">{u.name[0]}</span>
@@ -195,9 +210,12 @@ function Shell({ st, active, go, ops, guard, busy, error, onDismissError, childr
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-foreground/40 md:hidden" onClick={() => setMenu(false)} />}
       <main className="relative min-w-0 flex-1 px-5 py-6 md:px-10 md:py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <button className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold md:hidden" onClick={() => setMenu(true)}>Menu</button>
-          <div className="ml-auto flex items-center gap-4">
+        <header className={`sticky top-0 z-20 -mx-5 mb-6 flex items-center justify-between px-5 py-2 transition md:-mx-10 md:px-10 ${scrolled ? "is-scrolled bg-card/95 shadow-md backdrop-blur" : ""}`}>
+          <button className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold md:hidden" onClick={() => setMenu(true)} aria-expanded={menu}>Menu</button>
+          <div className="ml-auto flex items-center gap-2 sm:gap-4">
+            <button onClick={() => setHc(!hc)} aria-pressed={hc} className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-muted">
+              <Contrast className="h-4 w-4" /><span className="hidden sm:inline">Alto contraste</span><span className="sr-only sm:hidden">Alto contraste</span>
+            </button>
             <div className="relative">
               <button aria-label="Notificações" onClick={() => { setOpen(!open); if (!open) void guard(() => ops.markNoticesRead()); }} className="relative rounded-full p-2 hover:bg-muted">
                 <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread}</span>}
@@ -211,9 +229,9 @@ function Shell({ st, active, go, ops, guard, busy, error, onDismissError, childr
                 </div>
               )}
             </div>
-            <button onClick={() => go("config")} className="grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{u.name[0]}</button>
+            <button onClick={() => go("config")} aria-label="Configurações do perfil" className="grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{u.name[0]}</button>
           </div>
-        </div>
+        </header>
         {error && (
           <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <span>{error}</span>
@@ -270,6 +288,7 @@ function IndDashboard({ st, go }: P) {
         <Stat t="Material em negociação" v={`${fmt(inNeg)} kg`} i={Package} onClick={() => go("negociacoes")} />
         <Stat t="Economia de frete estimada" v={brl(saved)} i={DollarSign} onClick={() => go("relatorios")} />
       </div>
+      <MaterialCarousel st={st} />
       <div className="mt-8 mb-3 flex justify-between"><h2 className="text-lg font-semibold">Demandas recentes</h2><button onClick={() => go("demandas")} className="text-sm font-semibold text-primary">Ver todas</button></div>
       {mine.length === 0 ? <Empty t="Nenhuma demanda ainda." /> : (
         <div className="space-y-3">{mine.slice(0, 3).map((d) => (
@@ -420,6 +439,7 @@ function SupDashboard({ st, go }: P) {
         <Stat t="Negociações" v={String(deals.length)} i={Handshake} onClick={() => go("negociacoes")} />
         <Stat t="Receita negociada" v={brl(earned)} i={DollarSign} onClick={() => go("relatorios")} />
       </div>
+      <MaterialCarousel st={st} />
       <div className="mt-8 mb-3 flex justify-between"><h2 className="text-lg font-semibold">Indústrias procurando seu material</h2><button onClick={() => go("oportunidades")} className="text-sm font-semibold text-primary">Ver todas</button></div>
       {opps.length === 0 ? <Empty t="Nenhuma demanda compatível com seus lotes agora." /> : <div className="space-y-3">{opps.slice(0, 3).map((d) => <OppCard key={d.id} d={d} />)}</div>}
     </>
@@ -650,5 +670,72 @@ function Config({ st, go, ops, guard, busy }: P) {
         </div>
       </Card>
     </div>
+  );
+}
+
+/* ---------- Carrossel de materiais ---------- */
+const MATERIAL_INFO: Record<string, { color: string; d: string }> = {
+  PET: { color: "bg-tint-blue", d: "Garrafas de refrigerante e água." },
+  PEAD: { color: "bg-brand", d: "Embalagens de produtos de limpeza." },
+  PP: { color: "bg-tint-orange", d: "Potes, tampas e embalagens rígidas." },
+  PE: { color: "bg-primary", d: "Sacolas e filmes plásticos." },
+  "Papelão": { color: "bg-tint-orange", d: "Caixas e embalagens de papel." },
+  "Alumínio": { color: "bg-tint-blue", d: "Latas de bebida e perfis." },
+  Vidro: { color: "bg-brand", d: "Garrafas e potes de vidro." },
+};
+
+function MaterialCarousel({ st }: { st: State }) {
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const total = MATERIALS.length;
+  useEffect(() => {
+    setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }, []);
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => setIndex((i) => (i + 1) % total), 4000);
+    return () => clearInterval(t);
+  }, [playing, total]);
+  const pick = (i: number) => { setPlaying(false); setIndex((i + total) % total); };
+  return (
+    <section aria-roledescription="carrossel" aria-label="Materiais recicláveis no mercado" className="mt-8">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Materiais no mercado</h2>
+        <div className="flex items-center gap-1">
+          <button onClick={() => pick(index - 1)} aria-label="Material anterior" className="rounded-full border border-border bg-card p-2 hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
+          <button onClick={() => setPlaying((p) => !p)} className="rounded-full border border-border bg-card p-2 hover:bg-muted" aria-label={playing ? "Pausar carrossel" : "Reproduzir carrossel"}>
+            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </button>
+          <button onClick={() => pick(index + 1)} aria-label="Próximo material" className="rounded-full border border-border bg-card p-2 hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
+        </div>
+      </div>
+      <div className="overflow-hidden rounded-xl">
+        <ul className="flex transition-transform duration-500" style={{ transform: `translateX(-${index * 100}%)` }}>
+          {MATERIALS.map((m, i) => {
+            const lots = st.lots.filter((l) => l.material === m && l.status === "disponivel");
+            const kg = lots.reduce((a, l) => a + l.kg, 0);
+            const info = MATERIAL_INFO[m] ?? { color: "bg-primary", d: "" };
+            return (
+              <li key={m} className="w-full shrink-0" aria-hidden={i !== index} aria-label={`${i + 1} de ${total}`}>
+                <div className="flex items-center gap-5 rounded-xl border border-border bg-card p-5">
+                  <span className={`grid h-16 w-16 shrink-0 place-items-center rounded-2xl text-primary-foreground ${info.color}`}><Recycle className="h-8 w-8" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xl font-bold">{m}</p>
+                    <p className="text-sm text-muted-foreground">{info.d}</p>
+                    <p className="mt-2 text-sm"><strong>{fmt(kg)} kg</strong> disponíveis em {lots.length} {lots.length === 1 ? "lote" : "lotes"}</p>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className="mt-3 flex justify-center gap-2">
+        {MATERIALS.map((m, i) => (
+          <button key={m} onClick={() => pick(i)} aria-label={`Ver ${m}`} aria-current={i === index ? "true" : undefined}
+            className={`h-2.5 rounded-full transition-all ${i === index ? "dot-active w-6 bg-primary" : "w-2.5 bg-border hover:bg-muted-foreground"}`} />
+        ))}
+      </div>
+    </section>
   );
 }

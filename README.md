@@ -13,25 +13,99 @@ Este repositório contém a implementação da interface web e da camada de dado
 
 ## 📂 1. Organização e Estrutura de Arquivos
 
+O projeto é separado por **responsabilidade**: cada pasta guarda um tipo de arquivo, e cada arquivo tem um papel único e declarado. Nenhum arquivo mistura layout, regra de negócio e acesso a dados.
+
+### 1.1 Árvore de diretórios
+
 ```text
-├── public/                 # Favicon e arquivos estáticos
-├── src/
-│   ├── assets/             # Logotipo do Reciclo e mídias
-│   ├── lib/
-│   │   ├── reciclo.ts      # Regras de negócio, algoritmo de matching e cálculos
-│   │   └── reciclo-data.ts # Integração com o banco de dados e estado global
-│   ├── routes/
-│   │   ├── __root.tsx      # Layout raiz e metadados
-│   │   └── index.tsx       # Telas do fluxo (Início, Demandas, Matches, Relatórios etc.)
-│   ├── test/               # Testes automatizados das regras de negócio
-│   ├── styles.css          # Estilos globais, tokens de cor e regras @media
-│   ├── router.tsx          # Configuração de roteamento
-│   └── start.ts            # Inicialização da aplicação
-├── package.json            # Dependências e scripts
-└── README.md               # Documentação técnica
+reciclo/
+├── public/                     # Arquivos estáticos servidos sem processamento
+│   ├── favicon.png             # Ícone da aba do navegador
+│   └── robots.txt              # Regras para indexadores de busca
+│
+├── src/                        # Código-fonte da aplicação
+│   ├── assets/                 # Imagens e mídias usadas dentro da interface
+│   │   ├── reciclo-logo.png    # Logotipo do Reciclo
+│   │   └── recife.jpg          # Foto de abertura da tela de entrada
+│   │
+│   ├── routes/                 # Telas (um arquivo = uma URL)
+│   │   ├── __root.tsx          # Casca da aplicação: <html>, metadados e layout fixo
+│   │   └── index.tsx           # Fluxo do Reciclo: Início, Demandas, Matches, Rota,
+│   │                           #   Relatórios, Notificações e Configurações
+│   │
+│   ├── lib/                    # Lógica da aplicação, sem JSX
+│   │   ├── reciclo.ts          # Regras de negócio puras: matching, score, rota, datas
+│   │   ├── reciclo-data.ts     # Camada de dados: lê e grava no banco, guarda o estado
+│   │   ├── utils.ts            # Funções auxiliares de formatação
+│   │   ├── error-page.ts       # Página exibida quando o servidor falha
+│   │   └── error-capture.ts    # Captura de erros em tempo de execução
+│   │
+│   ├── components/
+│   │   └── ui/                 # Peças visuais reutilizáveis (botão, cartão, carrossel,
+│   │                           #   diálogo, tabela, abas etc.)
+│   │
+│   ├── hooks/                  # Funções de estado reutilizáveis entre telas
+│   │   └── use-mobile.tsx      # Detecta se a tela é de celular
+│   │
+│   ├── integrations/
+│   │   └── supabase/           # Cliente do banco de dados na nuvem (gerado)
+│   │       ├── client.ts       # Conexão usada pelo navegador
+│   │       ├── client.server.ts# Conexão usada pelo servidor
+│   │       └── types.ts        # Tipos de todas as tabelas do banco
+│   │
+│   ├── test/                   # Testes automatizados
+│   │   ├── reciclo.test.ts     # Testa matching, score, rota e formatos de data
+│   │   ├── app-routing.test.tsx# Testa a navegação entre as telas
+│   │   └── setup.ts            # Preparação do ambiente de teste
+│   │
+│   ├── styles.css              # Estilos globais, tokens de cor e pontos de quebra
+│   ├── router.tsx              # Configuração de navegação
+│   ├── start.ts                # Inicialização da aplicação
+│   └── routeTree.gen.ts        # Mapa de rotas gerado automaticamente
+│
+├── drizzle/                    # Definição e histórico do banco de dados
+│   ├── schema.ts               # Estrutura das tabelas
+│   └── migrations/             # Migrações (criação de tabelas e dados de exemplo)
+│
+├── supabase/
+│   └── config.toml             # Configuração do serviço de banco na nuvem
+│
+├── package.json                # Dependências e scripts (dev, build, test)
+├── bun.lock                    # Versões exatas de cada dependência instalada
+├── tsconfig.json               # Configuração do TypeScript
+├── vite.config.ts              # Configuração do compilador/empacotador
+├── vitest.config.ts            # Configuração da ferramenta de testes
+├── eslint.config.js            # Regras de qualidade de código
+├── .prettierrc                 # Regras de formatação automática
+├── .env                        # Variáveis de ambiente da nuvem (não versionado)
+├── AGENTS.md                   # Convenções técnicas do projeto
+└── README.md                   # Esta documentação
 ```
 
-- **Links clicáveis:** navegação completa entre todas as telas, perfis (Indústria, Cooperativa e Catador) e ações de negociação, sem seções mortas.
+### 1.2 O que cada pasta entrega
+
+| Pasta | Papel no projeto | O que nunca entra aqui |
+| :--- | :--- | :--- |
+| `public/` | Entregue ao navegador exatamente como está, sem compilação. | Lógica de aplicação. |
+| `src/assets/` | Imagens e mídias importadas pela interface. | Textos de regra, dados. |
+| `src/routes/` | As telas e as URLs do site. Cada arquivo é uma página. | Regras de cálculo, consultas ao banco. |
+| `src/lib/` | O "cérebro": regras de negócio puras e a camada de dados. | JSX, marcação visual. |
+| `src/components/ui/` | Componentes visuais genéricos, reutilizados por várias telas. | Regras específicas do Reciclo. |
+| `src/hooks/` | Estado reutilizável compartilhado entre telas. | Consultas ao banco. |
+| `src/integrations/supabase/` | Ponte com o banco de dados na nuvem (arquivos gerados). | Edições manuais — são regenerados. |
+| `src/test/` | Testes que provam que as regras continuam corretas. | Código executado em produção. |
+| `drizzle/` | Definição das tabelas e o histórico de mudanças do banco. | Regras de interface. |
+
+### 1.3 Separação de responsabilidades
+
+- **`src/lib/reciclo.ts`** — só regras de negócio: cálculo de compatibilidade (*score*), seleção de lotes, montagem de rota e formatação de datas. Não conhece o banco nem a interface.
+- **`src/lib/reciclo-data.ts`** — só dados: busca as tabelas, monta o estado que a interface consome e expõe as operações (criar demanda, publicar lote, iniciar negociação, avançar rastreabilidade).
+- **`src/routes/index.tsx`** — só apresentação e navegação: renderiza as telas e chama as operações da camada de dados.
+
+### 1.4 Links clicáveis
+
+- Toda a navegação é feita por links e botões reais: menu lateral, atalhos do início, cartões de match, etapas de rastreabilidade e ações de negociação.
+- Nenhuma seção do protótipo é decorativa: todas as telas abrem, todos os botões executam uma ação e os dados gravados voltam do banco na próxima leitura.
 
 ---
 

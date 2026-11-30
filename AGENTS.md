@@ -12,3 +12,4 @@
 - Multi-step writes (starting a negotiation, advancing a stage, clearing a profile's data) run as database functions so the steps cannot half-apply.
 - The data-driven UI is gated behind useHydrated() so the server render and the first client paint show the same screen; without it the client's empty query cache hydrates over server HTML and React rebuilds the tree.
 - High-contrast mode is a `.hc` class on <html> that overrides the theme variables in src/styles.css; components keep using theme tokens so the mode covers them automatically.
+- Structural elements in src/routes/index.tsx carry explicit Portuguese ids/classes (e.g. #menu-lateral, .menu-botao-ativo, #tela-<screen>) alongside Tailwind utilities; keep this naming on new elements — it is a course requirement for readability in DevTools.

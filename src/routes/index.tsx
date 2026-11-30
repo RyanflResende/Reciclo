@@ -91,7 +91,7 @@ function Splash({ label, error, onRetry }: { label: string; error?: boolean; onR
   return (
     <div className="grid min-h-screen place-items-center bg-background px-6">
       <div className="text-center">
-        <img src={logo.url} alt="Logo Reciclo" className="mx-auto h-32 w-auto object-contain" />
+        <img id="logo-carregando" src={logo.url} alt="Logo Reciclo" className="logo-carregando mx-auto h-32 w-auto object-contain" />
         <p className="mt-4 text-muted-foreground">{label}</p>
         {error && onRetry && <Btn className="mt-6" onClick={onRetry}>Tentar de novo</Btn>}
       </div>
@@ -119,24 +119,24 @@ function Login({ onEnter, busy }: { onEnter: (r: Role, name: string) => Promise<
     }
   };
   return (
-    <div className="min-h-screen grid md:grid-cols-2 bg-card">
+    <div id="tela-entrada" className="tela-entrada min-h-screen grid md:grid-cols-2 bg-card">
       <div className="flex flex-col items-center justify-center px-8 py-12">
-        <img src={logo.url} alt="Logo Reciclo" className="h-44 w-auto object-contain" />
+        <img id="logo-entrada" src={logo.url} alt="Logo Reciclo" className="logo-entrada h-44 w-auto object-contain" />
         <p className="mt-1 text-center text-lg text-primary/80">Conectando resíduos<br />a um futuro melhor</p>
-        <div className="mt-8 w-full max-w-md space-y-3">
+        <div id="lista-perfis" className="lista-perfis mt-8 w-full max-w-md space-y-3">
           {roles.map((x) => (
-            <button key={x.r} onClick={() => { setRole(x.r); setName(defaultName[x.r]); setErr(""); }}
-              className={`group flex w-full items-center gap-4 rounded-xl border p-4 text-left transition hover:border-brand hover:bg-accent ${role === x.r ? "border-brand bg-accent" : "border-border bg-card"}`}>
+            <button key={x.r} id={`btn-perfil-${x.r}`} onClick={() => { setRole(x.r); setName(defaultName[x.r]); setErr(""); }}
+              className={`btn-perfil ${role === x.r ? "btn-perfil-ativo" : ""} group flex w-full items-center gap-4 rounded-xl border p-4 text-left transition hover:border-brand hover:bg-accent ${role === x.r ? "border-brand bg-accent" : "border-border bg-card"}`}>
               <span className="grid h-14 w-14 place-items-center rounded-full bg-muted text-primary"><x.icon className="h-7 w-7" /></span>
               <span className="flex-1"><span className="block font-semibold">{roleLabel[x.r]}</span><span className="text-sm text-muted-foreground">{x.d}</span></span>
               {role === x.r && <Check className="h-5 w-5 text-brand" />}
             </button>
           ))}
           {role && (
-            <form className="space-y-3 pt-3" onSubmit={submit}>
+            <form id="form-entrada" className="form-entrada space-y-3 pt-3" onSubmit={submit}>
               <label className="block text-sm font-medium">Nome da {role === "catador" ? "pessoa" : "organização"}</label>
-              <input autoFocus className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
-              <button disabled={busy || !name.trim()} className="w-full rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              <input id="campo-nome-entrada" autoFocus className={`campo-nome-entrada ${inputCls}`} value={name} onChange={(e) => setName(e.target.value)} />
+              <button id="btn-entrar" disabled={busy || !name.trim()} className="btn-entrar w-full rounded-lg bg-primary py-3.5 font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
                 {busy ? "Entrando..." : `Entrar como ${roleLabel[role]}`}
               </button>
               {err && <p className="text-sm text-destructive">{err}</p>}
@@ -144,13 +144,13 @@ function Login({ onEnter, busy }: { onEnter: (r: Role, name: string) => Promise<
           )}
         </div>
       </div>
-      <div className="relative hidden md:block">
+      <figure id="foto-recife" className="foto-recife relative hidden md:block">
         <img src={recife} alt="Vista aérea de Recife" width={768} height={1152} className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-sidebar via-sidebar/30 to-transparent" />
         <p className="absolute bottom-12 right-10 text-right text-3xl font-semibold leading-tight text-primary-foreground">
           Juntos <Leaf className="inline h-7 w-7 text-brand" /><br />por uma Recife<br /><span className="text-2xl font-normal">mais sustentável</span>
         </p>
-      </div>
+      </figure>
     </div>
   );
 }
@@ -184,17 +184,17 @@ function Shell({ st, active, go, ops, guard, busy, error, onDismissError, childr
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
-    <div className="flex min-h-screen bg-background">
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar p-5 text-sidebar-foreground transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
-        <button onClick={() => go("inicio")} className="flex items-center gap-2 text-xl font-bold text-primary-foreground"><Recycle className="h-7 w-7 text-brand" /> RECICLO</button>
-        <nav className="mt-8" aria-label="Menu principal">
-          <ul className="space-y-1">
+    <div id="layout-app" className="layout-app flex min-h-screen bg-background">
+      <aside id="menu-lateral" className={`menu-lateral ${menu ? "menu-lateral-aberto" : ""} fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar p-5 text-sidebar-foreground transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
+        <button id="logo-menu" onClick={() => go("inicio")} className="logo-menu flex items-center gap-2 text-xl font-bold text-primary-foreground"><Recycle className="h-7 w-7 text-brand" /> RECICLO</button>
+        <nav id="menu-navegacao" className="menu-navegacao mt-8" aria-label="Menu principal">
+          <ul id="lista-menu" className="lista-menu space-y-1">
           {nav.map((n) => {
             const on = active === n.k || n.also?.includes(active);
             return (
-              <li key={n.k}>
-              <button onClick={() => { go(n.k); setMenu(false); }} aria-current={on ? "page" : undefined}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${on ? "nav-active bg-sidebar-accent text-primary-foreground" : "hover:bg-sidebar-accent/60"}`}>
+              <li key={n.k} className="menu-item">
+              <button id={`btn-menu-${n.k}`} onClick={() => { go(n.k); setMenu(false); }} aria-current={on ? "page" : undefined}
+                className={`menu-botao flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${on ? "menu-botao-ativo nav-active bg-sidebar-accent text-primary-foreground" : "hover:bg-sidebar-accent/60"}`}>
                 <n.i className="h-5 w-5" /> {n.t}
               </button>
               </li>
@@ -202,73 +202,73 @@ function Shell({ st, active, go, ops, guard, busy, error, onDismissError, childr
           })}
           </ul>
         </nav>
-        <div className="mt-auto flex items-center gap-3">
+        <div id="perfil-menu" className="perfil-menu mt-auto flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-card font-bold text-primary">{u.name[0]}</span>
           <div className="flex-1 min-w-0"><p className="truncate text-sm font-semibold text-primary-foreground">{u.name}</p><p className="text-xs">{roleLabel[u.role]}</p></div>
-          <button onClick={() => ops.logout()} aria-label="Sair" className="rounded p-1.5 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" /></button>
+          <button id="btn-sair" onClick={() => ops.logout()} aria-label="Sair" className="btn-sair rounded p-1.5 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" /></button>
         </div>
       </aside>
-      {menu && <div className="fixed inset-0 z-30 bg-foreground/40 md:hidden" onClick={() => setMenu(false)} />}
-      <main className="relative min-w-0 flex-1 px-5 py-6 md:px-10 md:py-8">
-        <header className={`sticky top-0 z-20 -mx-5 mb-6 flex items-center justify-between px-5 py-2 transition md:-mx-10 md:px-10 ${scrolled ? "is-scrolled bg-card/95 shadow-md backdrop-blur" : ""}`}>
-          <button className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold md:hidden" onClick={() => setMenu(true)} aria-expanded={menu}>Menu</button>
+      {menu && <div id="fundo-menu-mobile" className="fundo-menu-mobile fixed inset-0 z-30 bg-foreground/40 md:hidden" onClick={() => setMenu(false)} />}
+      <main id="conteudo-principal" className="conteudo-principal relative min-w-0 flex-1 px-5 py-6 md:px-10 md:py-8">
+        <header id="cabecalho" className={`cabecalho ${scrolled ? "cabecalho-rolado" : ""} sticky top-0 z-20 -mx-5 mb-6 flex items-center justify-between px-5 py-2 transition md:-mx-10 md:px-10 ${scrolled ? "is-scrolled bg-card/95 shadow-md backdrop-blur" : ""}`}>
+          <button id="btn-menu-mobile" className="btn-menu-mobile rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold md:hidden" onClick={() => setMenu(true)} aria-expanded={menu}>Menu</button>
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            <button onClick={() => setHc(!hc)} aria-pressed={hc} className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-muted">
+            <button id="btn-alto-contraste" onClick={() => setHc(!hc)} aria-pressed={hc} className="btn-alto-contraste flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-muted">
               <Contrast className="h-4 w-4" /><span className="hidden sm:inline">Alto contraste</span><span className="sr-only sm:hidden">Alto contraste</span>
             </button>
             <div className="relative">
-              <button aria-label="Notificações" onClick={() => { setOpen(!open); if (!open) void guard(() => ops.markNoticesRead()); }} className="relative rounded-full p-2 hover:bg-muted">
-                <Bell className="h-5 w-5" />{unread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread}</span>}
+              <button id="btn-notificacoes" aria-label="Notificações" onClick={() => { setOpen(!open); if (!open) void guard(() => ops.markNoticesRead()); }} className="btn-notificacoes relative rounded-full p-2 hover:bg-muted">
+                <Bell className="h-5 w-5" />{unread > 0 && <span id="contador-notificacoes" className="contador-notificacoes absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread}</span>}
               </button>
               {open && (
-                <div className="absolute right-0 z-20 mt-2 w-80 rounded-xl border border-border bg-card p-2 shadow-lg">
+                <div id="painel-notificacoes" className="painel-notificacoes absolute right-0 z-20 mt-2 w-80 rounded-xl border border-border bg-card p-2 shadow-lg">
                   <p className="px-3 py-2 text-sm font-semibold">Notificações</p>
                   {st.notices.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">Nada por aqui.</p>}
-                  <div className="max-h-80 overflow-auto">{st.notices.map((n) => <p key={n.id} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">{n.text}</p>)}</div>
-                  {st.notices.length > 0 && <button onClick={() => void guard(() => ops.clearNotices())} className="w-full px-3 py-2 text-left text-sm font-semibold text-primary">Limpar</button>}
+                  <div className="max-h-80 overflow-auto">{st.notices.map((n) => <p key={n.id} className={`notificacao-item ${n.read ? "" : "notificacao-nao-lida"} rounded-lg px-3 py-2 text-sm hover:bg-muted`}>{n.text}</p>)}</div>
+                  {st.notices.length > 0 && <button id="btn-limpar-notificacoes" onClick={() => void guard(() => ops.clearNotices())} className="btn-limpar-notificacoes w-full px-3 py-2 text-left text-sm font-semibold text-primary">Limpar</button>}
                 </div>
               )}
             </div>
-            <button onClick={() => go("config")} aria-label="Configurações do perfil" className="grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{u.name[0]}</button>
+            <button id="btn-avatar-perfil" onClick={() => go("config")} aria-label="Configurações do perfil" className="btn-avatar-perfil grid h-10 w-10 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{u.name[0]}</button>
           </div>
         </header>
         {error && (
-          <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div id="aviso-erro" role="alert" className="aviso-erro mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <span>{error}</span>
             <button onClick={onDismissError} aria-label="Fechar aviso" className="font-bold">×</button>
           </div>
         )}
-        <div className="mx-auto max-w-4xl">{children}</div>
+        <div id={`tela-${active}`} className={`tela-conteudo tela-${active} mx-auto max-w-4xl`}>{children}</div>
       </main>
     </div>
   );
 }
 
 const inputCls = "w-full rounded-lg border border-input bg-muted px-4 py-3 outline-none focus:border-brand";
-const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => <div className={`rounded-xl border border-border bg-card p-5 ${className}`}>{children}</div>;
+const Card = ({ children, className = "" }: { children: ReactNode; className?: string }) => <div className={`card rounded-xl border border-border bg-card p-5 ${className}`}>{children}</div>;
 const Badge = ({ children, tone = "ok" }: { children: ReactNode; tone?: "ok" | "warn" | "muted" }) => (
-  <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${tone === "muted" ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}>
+  <span className={`badge-status badge-status-${tone} inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${tone === "muted" ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}>
     <span className={`h-2 w-2 rounded-full ${tone === "warn" ? "bg-tint-orange" : tone === "muted" ? "bg-muted-foreground" : "bg-brand"}`} />{children}
   </span>
 );
 const Btn = ({ children, onClick, variant = "primary", disabled, className = "" }: { children: ReactNode; onClick?: () => void; variant?: "primary" | "ghost"; disabled?: boolean; className?: string }) => (
-  <button disabled={disabled} onClick={onClick} className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 font-semibold transition disabled:opacity-50 ${variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border bg-card text-primary hover:bg-muted"} ${className}`}>{children}</button>
+  <button disabled={disabled} onClick={onClick} className={`btn btn-${variant === "primary" ? "primario" : "secundario"} inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 font-semibold transition disabled:opacity-50 ${variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border bg-card text-primary hover:bg-muted"} ${className}`}>{children}</button>
 );
 const Title = ({ t, s, action }: { t: ReactNode; s: string; action?: ReactNode }) => (
-  <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-bold">{t}</h1><p className="mt-1 text-muted-foreground">{s}</p></div>{action}</div>
+  <div className="titulo-tela mb-6 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-bold">{t}</h1><p className="mt-1 text-muted-foreground">{s}</p></div>{action}</div>
 );
-const Back = ({ onClick }: { onClick: () => void }) => <button onClick={onClick} className="mb-2 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Voltar</button>;
-const Empty = ({ t, action }: { t: string; action?: ReactNode }) => <Card className="py-10 text-center text-muted-foreground"><p>{t}</p>{action && <div className="mt-4">{action}</div>}</Card>;
+const Back = ({ onClick }: { onClick: () => void }) => <button onClick={onClick} className="btn-voltar mb-2 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Voltar</button>;
+const Empty = ({ t, action }: { t: string; action?: ReactNode }) => <Card className="estado-vazio py-10 text-center text-muted-foreground"><p>{t}</p>{action && <div className="mt-4">{action}</div>}</Card>;
 const Stat = ({ t, v, i: I, onClick }: { t: string; v: string; i: typeof Home; onClick: () => void }) => (
-  <button onClick={onClick} className="flex items-start justify-between rounded-xl border border-border bg-card p-5 text-left transition hover:border-brand">
+  <button onClick={onClick} className="card-metrica flex items-start justify-between rounded-xl border border-border bg-card p-5 text-left transition hover:border-brand">
     <div><p className="text-sm text-muted-foreground">{t}</p><p className="mt-2 text-3xl font-bold">{v}</p></div>
     <span className="grid h-12 w-12 place-items-center rounded-lg bg-accent text-brand"><I className="h-6 w-6" /></span>
   </button>
 );
-const Field = ({ t, children }: { t: string; children: ReactNode }) => <label className="block"><span className="mb-2 mt-5 block font-medium">{t} <span className="text-destructive">*</span></span>{children}</label>;
+const Field = ({ t, children }: { t: string; children: ReactNode }) => <label className="campo-formulario block"><span className="mb-2 mt-5 block font-medium">{t} <span className="text-destructive">*</span></span>{children}</label>;
 const statusDemand = (d: Demand) => d.status === "ativa" ? <Badge>Ativa</Badge> : d.status === "negociando" ? <Badge tone="warn">Em negociação</Badge> : <Badge tone="muted">Concluída</Badge>;
 const statusLot = (l: Lot) => l.status === "disponivel" ? <Badge>Disponível</Badge> : l.status === "reservado" ? <Badge tone="warn">Reservado</Badge> : <Badge tone="muted">Vendido</Badge>;
-const MatIcon = () => <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Recycle className="h-5 w-5" /></span>;
+const MatIcon = () => <span className="icone-material grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Recycle className="h-5 w-5" /></span>;
 
 /* ---------- Indústria ---------- */
 function IndDashboard({ st, go }: P) {
@@ -698,25 +698,25 @@ function MaterialCarousel({ st }: { st: State }) {
   }, [playing, total]);
   const pick = (i: number) => { setPlaying(false); setIndex((i + total) % total); };
   return (
-    <section aria-roledescription="carrossel" aria-label="Materiais recicláveis no mercado" className="mt-8">
+    <section id="carrossel-materiais" aria-roledescription="carrossel" aria-label="Materiais recicláveis no mercado" className="carrossel-materiais mt-8">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Materiais no mercado</h2>
         <div className="flex items-center gap-1">
-          <button onClick={() => pick(index - 1)} aria-label="Material anterior" className="rounded-full border border-border bg-card p-2 hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
-          <button onClick={() => setPlaying((p) => !p)} className="rounded-full border border-border bg-card p-2 hover:bg-muted" aria-label={playing ? "Pausar carrossel" : "Reproduzir carrossel"}>
+          <button id="carrossel-anterior" onClick={() => pick(index - 1)} aria-label="Material anterior" className="rounded-full border border-border bg-card p-2 hover:bg-muted"><ChevronLeft className="h-4 w-4" /></button>
+          <button id="carrossel-pausar" onClick={() => setPlaying((p) => !p)} className="rounded-full border border-border bg-card p-2 hover:bg-muted" aria-label={playing ? "Pausar carrossel" : "Reproduzir carrossel"}>
             {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </button>
-          <button onClick={() => pick(index + 1)} aria-label="Próximo material" className="rounded-full border border-border bg-card p-2 hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
+          <button id="carrossel-proximo" onClick={() => pick(index + 1)} aria-label="Próximo material" className="rounded-full border border-border bg-card p-2 hover:bg-muted"><ChevronRight className="h-4 w-4" /></button>
         </div>
       </div>
       <div className="overflow-hidden rounded-xl">
-        <ul className="flex transition-transform duration-500" style={{ transform: `translateX(-${index * 100}%)` }}>
+        <ul id="carrossel-trilho" className="carrossel-trilho flex transition-transform duration-500" style={{ transform: `translateX(-${index * 100}%)` }}>
           {MATERIALS.map((m, i) => {
             const lots = st.lots.filter((l) => l.material === m && l.status === "disponivel");
             const kg = lots.reduce((a, l) => a + l.kg, 0);
             const info = MATERIAL_INFO[m] ?? { color: "bg-primary", d: "" };
             return (
-              <li key={m} className="w-full shrink-0" aria-hidden={i !== index} aria-label={`${i + 1} de ${total}`}>
+              <li key={m} className={`carrossel-slide ${i === index ? "carrossel-slide-ativo" : ""} w-full shrink-0`} aria-hidden={i !== index} aria-label={`${i + 1} de ${total}`}>
                 <div className="flex items-center gap-5 rounded-xl border border-border bg-card p-5">
                   <span className={`grid h-16 w-16 shrink-0 place-items-center rounded-2xl text-primary-foreground ${info.color}`}><Recycle className="h-8 w-8" /></span>
                   <div className="min-w-0 flex-1">
@@ -730,10 +730,10 @@ function MaterialCarousel({ st }: { st: State }) {
           })}
         </ul>
       </div>
-      <div className="mt-3 flex justify-center gap-2">
+      <div id="carrossel-indicadores" className="carrossel-indicadores mt-3 flex justify-center gap-2">
         {MATERIALS.map((m, i) => (
           <button key={m} onClick={() => pick(i)} aria-label={`Ver ${m}`} aria-current={i === index ? "true" : undefined}
-            className={`h-2.5 rounded-full transition-all ${i === index ? "dot-active w-6 bg-primary" : "w-2.5 bg-border hover:bg-muted-foreground"}`} />
+            className={`carrossel-indicador h-2.5 rounded-full transition-all ${i === index ? "carrossel-indicador-ativo dot-active w-6 bg-primary" : "w-2.5 bg-border hover:bg-muted-foreground"}`} />
         ))}
       </div>
     </section>
